@@ -28,6 +28,8 @@ def build_spark(app_name: str, master: str | None, shuffle_partitions: int = 8) 
         SparkSession.builder.appName(app_name)
         .config("spark.sql.shuffle.partitions", str(shuffle_partitions))
         .config("spark.sql.parquet.compression.codec", "zstd")
+        .config("spark.hadoop.dfs.replication", "2")
+        .config("spark.hadoop.dfs.blocksize", "67108864")
     )
     if master:
         builder = builder.master(master)

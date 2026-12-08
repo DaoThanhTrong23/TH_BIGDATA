@@ -5,10 +5,10 @@
       "source": "Raw CSV Uncompressed (Float64)",
       "train_windows": 3589,
       "test_windows": 905,
-      "accuracy": 0.8431,
-      "f1_score": 0.822,
-      "roc_auc": 0.9324,
-      "elapsed_sec": 22.87
+      "accuracy": 0.8519,
+      "f1_score": 0.832,
+      "roc_auc": 0.9334,
+      "elapsed_sec": 25.33
     },
     {
       "source": "Compressed Parquet+Zstd (Int8/Float32)",
@@ -17,14 +17,23 @@
       "accuracy": 0.8464,
       "f1_score": 0.8266,
       "roc_auc": 0.9226,
-      "elapsed_sec": 4.2
+      "elapsed_sec": 4.63
     }
   ],
+  "live_demo_model_metrics": {
+    "model": "Spark MLlib LogisticRegression (6 wrist features - Web Demo)",
+    "train_windows": 3589,
+    "test_windows": 905,
+    "accuracy": 0.5912,
+    "f1_score": 0.6196,
+    "roc_auc": 0.7626,
+    "elapsed_sec": 3.0
+  },
   "fidelity_delta": {
-    "delta_accuracy": 0.0033,
-    "delta_f1": 0.0046,
-    "delta_roc_auc": 0.0098,
-    "conclusion": "Compressed Parquet+Zstd (Int8/Float32) preserves downstream Stress ML performance while cutting storage by >76%."
+    "delta_accuracy": 0.0055,
+    "delta_f1": 0.0054,
+    "delta_roc_auc": 0.0108,
+    "conclusion": "Compressed Parquet+Zstd preserves downstream ML quality while cutting storage >76%."
   },
   "feature_importance": [
     {

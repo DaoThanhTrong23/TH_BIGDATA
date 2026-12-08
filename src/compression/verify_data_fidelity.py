@@ -67,7 +67,12 @@ SCHEMA_700HZ_F64 = StructType([
 
 
 def build_spark(master: str | None) -> SparkSession:
-    builder = SparkSession.builder.appName("WESAD-Fidelity-Verification").config("spark.sql.shuffle.partitions", "8")
+    builder = (
+        SparkSession.builder.appName("WESAD-Fidelity-Verification")
+        .config("spark.sql.shuffle.partitions", "8")
+        .config("spark.hadoop.dfs.replication", "2")
+        .config("spark.hadoop.dfs.blocksize", "67108864")
+    )
     if master:
         builder = builder.master(master)
     spark = builder.getOrCreate()

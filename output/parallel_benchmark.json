@@ -6,80 +6,108 @@
   },
   "strong_scaling": [
     {
-      "engine": "Pandas (Single-Core Sequential)",
+      "engine": "Pandas 1 Core (CSV thô)",
+      "input_format": "CSV (338 MB)",
       "cores": 1,
-      "elapsed_sec": 10.348,
+      "elapsed_sec": 8.548,
       "valid_rows": 1438655,
       "windows": 4494,
+      "speedup_vs_pandas_csv": 1.0,
+      "speedup_vs_pandas_parquet": 0.25,
       "speedup_vs_pandas": 1.0,
       "spark_speedup": null,
       "parallel_efficiency_pct": null
     },
     {
-      "engine": "Apache Spark (1 Core)",
+      "engine": "Pandas 1 Core (Parquet+Zstd)",
+      "input_format": "Parquet+Zstd (80 MB)",
       "cores": 1,
-      "elapsed_sec": 4.542,
+      "elapsed_sec": 2.15,
+      "valid_rows": 1438655,
       "windows": 4494,
-      "speedup_vs_pandas": 2.28,
+      "speedup_vs_pandas_csv": 3.98,
+      "speedup_vs_pandas_parquet": 1.0,
+      "speedup_vs_pandas": 3.98,
+      "spark_speedup": null,
+      "parallel_efficiency_pct": null
+    },
+    {
+      "engine": "Apache Spark (1 Core, Warm)",
+      "input_format": "Parquet+Zstd (80 MB)",
+      "cores": 1,
+      "cold_sec": 9.734,
+      "elapsed_sec": 1.954,
+      "windows": 4494,
+      "speedup_vs_pandas_csv": 4.37,
+      "speedup_vs_pandas_parquet": 1.1,
+      "speedup_vs_pandas": 4.37,
       "spark_speedup": 1.0,
       "parallel_efficiency_pct": 100.0
     },
     {
-      "engine": "Apache Spark (2 Cores)",
+      "engine": "Apache Spark (2 Cores, Warm)",
+      "input_format": "Parquet+Zstd (80 MB)",
       "cores": 2,
-      "elapsed_sec": 5.61,
+      "cold_sec": 10.776,
+      "elapsed_sec": 1.903,
       "windows": 4494,
-      "speedup_vs_pandas": 1.84,
-      "spark_speedup": 0.81,
-      "parallel_efficiency_pct": 40.5
+      "speedup_vs_pandas_csv": 4.49,
+      "speedup_vs_pandas_parquet": 1.13,
+      "speedup_vs_pandas": 4.49,
+      "spark_speedup": 1.03,
+      "parallel_efficiency_pct": 51.5
     },
     {
-      "engine": "Apache Spark (4 Cores)",
+      "engine": "Apache Spark (4 Cores, Warm)",
+      "input_format": "Parquet+Zstd (80 MB)",
       "cores": 4,
-      "elapsed_sec": 6.214,
+      "cold_sec": 11.005,
+      "elapsed_sec": 1.772,
       "windows": 4494,
-      "speedup_vs_pandas": 1.67,
-      "spark_speedup": 0.73,
-      "parallel_efficiency_pct": 18.2
+      "speedup_vs_pandas_csv": 4.82,
+      "speedup_vs_pandas_parquet": 1.21,
+      "speedup_vs_pandas": 4.82,
+      "spark_speedup": 1.1,
+      "parallel_efficiency_pct": 27.5
     }
   ],
   "partition_pruning": {
-    "unpartitioned_sec": 3.782,
-    "partitioned_sec": 1.178,
-    "speedup_x": 3.21,
+    "unpartitioned_sec": 1.507,
+    "partitioned_sec": 0.951,
+    "speedup_x": 1.58,
     "subjects_scanned_unpartitioned": 15,
     "subjects_scanned_partitioned": 1
   },
   "caching": {
-    "no_cache_4queries_sec": 3.966,
-    "cached_first_pass_sec": 4.478,
-    "cached_warm_4queries_sec": 1.011,
-    "warm_speedup_x": 3.92
+    "no_cache_4queries_sec": 3.632,
+    "cached_first_pass_sec": 4.562,
+    "cached_warm_4queries_sec": 1.131,
+    "warm_speedup_x": 3.21
   },
   "join_optimization": {
-    "sort_merge_shuffle_sec": 1.779,
-    "broadcast_hash_sec": 0.925,
-    "speedup_x": 1.92
+    "sort_merge_shuffle_sec": 2.149,
+    "broadcast_hash_sec": 1.017,
+    "speedup_x": 2.11
   },
   "shuffle_partitions_tuning": [
     {
       "shuffle_partitions": 4,
-      "elapsed_sec": 1.611,
+      "elapsed_sec": 0.993,
       "windows": 4494
     },
     {
       "shuffle_partitions": 8,
-      "elapsed_sec": 0.981,
+      "elapsed_sec": 0.91,
       "windows": 4494
     },
     {
       "shuffle_partitions": 16,
-      "elapsed_sec": 0.783,
+      "elapsed_sec": 0.939,
       "windows": 4494
     },
     {
       "shuffle_partitions": 32,
-      "elapsed_sec": 0.854,
+      "elapsed_sec": 0.81,
       "windows": 4494
     }
   ]

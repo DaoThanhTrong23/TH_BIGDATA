@@ -13,8 +13,10 @@ Step 2 - WESAD Real Dataset Ingestion to Bronze Layer (for Hadoop HDFS):
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import gc
 import json
+import os
 import re
 import time
 import pickle
@@ -241,6 +243,7 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--hz", type=int, default=32, choices=[4, 8, 16, 32], help="Multimodal aligned rate (default 32 Hz)")
     parser.add_argument("--raw-700hz-subject", type=str, default="S2", help="Subject exported at full lossless 700 Hz")
+    parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 2), help="Parallel worker processes for .pkl extraction")
     args = parser.parse_args()
 
     t_all = time.time()
@@ -256,23 +259,44 @@ def main():
     meta_df.to_csv(meta_csv, index=False)
     print(f"[METADATA] Saved {len(meta_df)} subjects demographic table -> {meta_csv}")
 
-    # 2. Multimodal 32 Hz CSVs + 100% raw 700 Hz S2 file
+    # 2. Multimodal 32 Hz CSVs + 100% raw 700 Hz S2 file (parallelized across CPU workers)
     multi_dir = args.bronze_dir / f"multimodal_{args.hz}hz"
     raw700_dir = args.bronze_dir / f"raw_700hz_{args.raw_700hz_subject.lower()}"
+    print(f"[INFO] Extracting {len(pkl_files)} WESAD subjects with {args.workers} parallel worker(s)...")
 
     subject_stats = []
     raw_700_info = None
-    for pkl_path in pkl_files:
-        st, r700 = process_subject_multimodal(
-            pkl_path=pkl_path,
-            out_dir=multi_dir,
-            target_hz=args.hz,
-            export_700hz_for=args.raw_700hz_subject,
-            raw_700hz_dir=raw700_dir,
-        )
-        subject_stats.append(st)
-        if r700:
-            raw_700_info = r700
+    if args.workers <= 1:
+        for pkl_path in pkl_files:
+            st, r700 = process_subject_multimodal(
+                pkl_path=pkl_path,
+                out_dir=multi_dir,
+                target_hz=args.hz,
+                export_700hz_for=args.raw_700hz_subject,
+                raw_700hz_dir=raw700_dir,
+            )
+            subject_stats.append(st)
+            if r700:
+                raw_700_info = r700
+    else:
+        with ProcessPoolExecutor(max_workers=args.workers) as ex:
+            futs = [
+                ex.submit(
+                    process_subject_multimodal,
+                    pkl_path,
+                    multi_dir,
+                    args.hz,
+                    args.raw_700hz_subject,
+                    raw700_dir,
+                )
+                for pkl_path in pkl_files
+            ]
+            for fut in as_completed(futs):
+                st, r700 = fut.result()
+                subject_stats.append(st)
+                if r700:
+                    raw_700_info = r700
+        subject_stats.sort(key=lambda s: int(s["subject_id"][1:]))
 
     total_rows = sum(s["rows"] for s in subject_stats)
     total_mb = round(sum(s["size_mb"] for s in subject_stats), 2)

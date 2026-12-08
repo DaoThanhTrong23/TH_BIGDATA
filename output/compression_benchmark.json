@@ -17,29 +17,29 @@
       "file_count": 15,
       "input_partitions": 8,
       "write_sec": 0.0,
-      "read_agg_sec": 8.61,
+      "read_agg_sec": 8.644,
       "compression_ratio": 1.0,
       "space_saving_pct": 0.0,
       "read_speedup_x": 1.0
     },
     {
-      "name": "CSV + Gzip (Row Compression)",
+      "name": "CSV + Gzip (Row Compression, Multi-file)",
       "format": "csv",
       "codec": "gzip",
       "splittable": false,
       "lossless_type": "Bit-Exact Lossless",
       "hdfs_path": "hdfs://namenode:9000/wesad/silver/bench_32hz/csv_gzip",
       "rows": 2779776,
-      "logical_bytes": 102941469,
-      "logical_mb": 98.17,
-      "physical_mb_repl2": 294.52,
-      "file_count": 2,
-      "input_partitions": 1,
-      "write_sec": 38.008,
-      "read_agg_sec": 5.663,
+      "logical_bytes": 102944341,
+      "logical_mb": 98.18,
+      "physical_mb_repl2": 196.35,
+      "file_count": 9,
+      "input_partitions": 5,
+      "write_sec": 15.206,
+      "read_agg_sec": 2.576,
       "compression_ratio": 3.44,
       "space_saving_pct": 70.97,
-      "read_speedup_x": 1.52
+      "read_speedup_x": 3.36
     },
     {
       "name": "Parquet + Snappy (Float64)",
@@ -51,14 +51,14 @@
       "rows": 2779776,
       "logical_bytes": 114309981,
       "logical_mb": 109.01,
-      "physical_mb_repl2": 327.04,
+      "physical_mb_repl2": 218.03,
       "file_count": 9,
       "input_partitions": 5,
-      "write_sec": 7.343,
-      "read_agg_sec": 2.026,
+      "write_sec": 7.196,
+      "read_agg_sec": 1.571,
       "compression_ratio": 3.1,
       "space_saving_pct": 67.76,
-      "read_speedup_x": 4.25
+      "read_speedup_x": 5.5
     },
     {
       "name": "Parquet + Zstd (Float64)",
@@ -70,14 +70,14 @@
       "rows": 2779776,
       "logical_bytes": 84401780,
       "logical_mb": 80.49,
-      "physical_mb_repl2": 241.48,
+      "physical_mb_repl2": 160.98,
       "file_count": 9,
       "input_partitions": 5,
-      "write_sec": 6.279,
-      "read_agg_sec": 0.965,
+      "write_sec": 6.473,
+      "read_agg_sec": 1.002,
       "compression_ratio": 4.2,
       "space_saving_pct": 76.2,
-      "read_speedup_x": 8.92
+      "read_speedup_x": 8.63
     },
     {
       "name": "ORC + Zlib (Float64)",
@@ -89,14 +89,14 @@
       "rows": 2779776,
       "logical_bytes": 106948855,
       "logical_mb": 101.99,
-      "physical_mb_repl2": 305.98,
+      "physical_mb_repl2": 203.99,
       "file_count": 9,
       "input_partitions": 5,
-      "write_sec": 12.665,
-      "read_agg_sec": 1.801,
+      "write_sec": 6.748,
+      "read_agg_sec": 1.741,
       "compression_ratio": 3.32,
       "space_saving_pct": 69.84,
-      "read_speedup_x": 4.78
+      "read_speedup_x": 4.96
     },
     {
       "name": "Parquet + Zstd + Schema Opt (Int8/Float32, Partitioned)",
@@ -108,14 +108,14 @@
       "rows": 2779776,
       "logical_bytes": 83666779,
       "logical_mb": 79.79,
-      "physical_mb_repl2": 239.37,
+      "physical_mb_repl2": 159.58,
       "file_count": 16,
       "input_partitions": 4,
-      "write_sec": 8.966,
-      "read_agg_sec": 1.263,
+      "write_sec": 7.312,
+      "read_agg_sec": 1.202,
       "compression_ratio": 4.24,
       "space_saving_pct": 76.41,
-      "read_speedup_x": 6.82
+      "read_speedup_x": 7.19
     }
   ],
   "dataset_700hz": [
@@ -133,7 +133,7 @@
       "file_count": 1,
       "input_partitions": 6,
       "write_sec": 0.0,
-      "read_agg_sec": 3.617,
+      "read_agg_sec": 3.845,
       "compression_ratio": 1.0,
       "space_saving_pct": 0.0,
       "read_speedup_x": 1.0
@@ -148,14 +148,14 @@
       "rows": 4255300,
       "logical_bytes": 107989869,
       "logical_mb": 102.99,
-      "physical_mb_repl2": 308.96,
+      "physical_mb_repl2": 205.97,
       "file_count": 2,
       "input_partitions": 1,
-      "write_sec": 36.897,
-      "read_agg_sec": 6.921,
+      "write_sec": 38.349,
+      "read_agg_sec": 7.214,
       "compression_ratio": 3.63,
       "space_saving_pct": 72.48,
-      "read_speedup_x": 0.52
+      "read_speedup_x": 0.53
     },
     {
       "name": "Parquet 700Hz + Snappy (Float64)",
@@ -167,14 +167,14 @@
       "rows": 4255300,
       "logical_bytes": 90689780,
       "logical_mb": 86.49,
-      "physical_mb_repl2": 259.47,
+      "physical_mb_repl2": 172.98,
       "file_count": 7,
       "input_partitions": 6,
-      "write_sec": 7.4,
-      "read_agg_sec": 1.189,
+      "write_sec": 6.204,
+      "read_agg_sec": 1.421,
       "compression_ratio": 4.33,
       "space_saving_pct": 76.89,
-      "read_speedup_x": 3.04
+      "read_speedup_x": 2.71
     },
     {
       "name": "Parquet 700Hz + Zstd (Float64)",
@@ -186,14 +186,14 @@
       "rows": 4255300,
       "logical_bytes": 60143965,
       "logical_mb": 57.36,
-      "physical_mb_repl2": 172.07,
+      "physical_mb_repl2": 114.72,
       "file_count": 7,
       "input_partitions": 6,
-      "write_sec": 6.383,
-      "read_agg_sec": 0.795,
+      "write_sec": 6.377,
+      "read_agg_sec": 0.817,
       "compression_ratio": 6.52,
       "space_saving_pct": 84.67,
-      "read_speedup_x": 4.55
+      "read_speedup_x": 4.71
     },
     {
       "name": "Parquet 700Hz + Zstd + Schema Opt (Int8/Float32)",
@@ -205,14 +205,14 @@
       "rows": 4255300,
       "logical_bytes": 73285409,
       "logical_mb": 69.89,
-      "physical_mb_repl2": 209.67,
+      "physical_mb_repl2": 139.78,
       "file_count": 7,
       "input_partitions": 6,
-      "write_sec": 7.089,
-      "read_agg_sec": 1.201,
+      "write_sec": 6.436,
+      "read_agg_sec": 1.188,
       "compression_ratio": 5.35,
       "space_saving_pct": 81.32,
-      "read_speedup_x": 3.01
+      "read_speedup_x": 3.24
     }
   ]
 }

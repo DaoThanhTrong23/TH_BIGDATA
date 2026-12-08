@@ -82,6 +82,8 @@ def build_spark(app_name: str, master: str | None) -> SparkSession:
         SparkSession.builder.appName(app_name)
         .config("spark.sql.shuffle.partitions", "8")
         .config("spark.sql.files.maxPartitionBytes", "67108864")  # 64 MB matching HDFS blocksize
+        .config("spark.hadoop.dfs.replication", "2")
+        .config("spark.hadoop.dfs.blocksize", "67108864")
     )
     if master:
         builder = builder.master(master)
@@ -166,6 +168,7 @@ def benchmark_format(
     coalesce_one: bool = False,
     partition_by: str | None = None,
     skip_write: bool = False,
+    cleanup_after: bool = False,
 ) -> dict:
     print(f"\n[COMPRESS] Running: {name} -> {target_path}")
     if skip_write:
@@ -215,6 +218,12 @@ def benchmark_format(
         f"  -> Size: {usage['logical_mb']} MB (HDFS x2: {usage['physical_mb']} MB) | "
         f"Write: {write_sec}s | Read+Agg: {read_agg_sec}s | Spark Partitions: {input_partitions} | Rows: {total_rows:,}"
     )
+
+    if cleanup_after and not skip_write:
+        jvm = spark._jvm
+        conf = spark._jsc.hadoopConfiguration()
+        p = jvm.org.apache.hadoop.fs.Path(target_path)
+        p.getFileSystem(conf).delete(p, True)
 
     return {
         "name": name,
@@ -272,12 +281,12 @@ def main():
             "csv", "none", True, "Raw Text Baseline", agg_32, schema_for_csv=SCHEMA_32HZ_F64, skip_write=True
         ),
         benchmark_format(
-            spark, "CSV + Gzip (Row Compression)", df32_raw, f"{bench_32_root}/csv_gzip",
-            "csv", "gzip", False, "Bit-Exact Lossless", agg_32, schema_for_csv=SCHEMA_32HZ_F64, coalesce_one=True
+            spark, "CSV + Gzip (Row Compression, Multi-file)", df32_raw, f"{bench_32_root}/csv_gzip",
+            "csv", "gzip", False, "Bit-Exact Lossless", agg_32, schema_for_csv=SCHEMA_32HZ_F64, coalesce_one=False, cleanup_after=True
         ),
         benchmark_format(
             spark, "Parquet + Snappy (Float64)", df32_raw, f"{bench_32_root}/parquet_snappy_f64",
-            "parquet", "snappy", True, "Bit-Exact Lossless", agg_32
+            "parquet", "snappy", True, "Bit-Exact Lossless", agg_32, cleanup_after=True
         ),
         benchmark_format(
             spark, "Parquet + Zstd (Float64)", df32_raw, f"{bench_32_root}/parquet_zstd_f64",
@@ -285,7 +294,7 @@ def main():
         ),
         benchmark_format(
             spark, "ORC + Zlib (Float64)", df32_raw, f"{bench_32_root}/orc_zlib_f64",
-            "orc", "zlib", True, "Bit-Exact Lossless", agg_32
+            "orc", "zlib", True, "Bit-Exact Lossless", agg_32, cleanup_after=True
         ),
         benchmark_format(
             spark, "Parquet + Zstd + Schema Opt (Int8/Float32, Partitioned)", df32_opt, silver_opt_32,
@@ -311,11 +320,11 @@ def main():
         ),
         benchmark_format(
             spark, "CSV 700Hz + Gzip (1 File, NON-Splittable)", df700_raw, f"{bench_700_root}/csv_gzip",
-            "csv", "gzip", False, "Bit-Exact Lossless", agg_700, schema_for_csv=SCHEMA_700HZ_F64, coalesce_one=True
+            "csv", "gzip", False, "Bit-Exact Lossless", agg_700, schema_for_csv=SCHEMA_700HZ_F64, coalesce_one=True, cleanup_after=True
         ),
         benchmark_format(
             spark, "Parquet 700Hz + Snappy (Float64)", df700_raw, f"{bench_700_root}/parquet_snappy_f64",
-            "parquet", "snappy", True, "Bit-Exact Lossless", agg_700
+            "parquet", "snappy", True, "Bit-Exact Lossless", agg_700, cleanup_after=True
         ),
         benchmark_format(
             spark, "Parquet 700Hz + Zstd (Float64)", df700_raw, f"{bench_700_root}/parquet_zstd_f64",

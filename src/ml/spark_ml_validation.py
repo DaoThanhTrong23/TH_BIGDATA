@@ -1,31 +1,29 @@
 """
-Step 5A - Lightweight Spark MLlib Validation & Downstream Fidelity Proof:
-  1. Trains the EXACT same Spark MLlib Random Forest classifier (Subject-Aware Split:
-     Train = S2..S14, Test = unseen S15, S16, S17) on:
-       (a) Raw Uncompressed CSV Float64 features (from /wesad/bronze/multimodal_32hz)
-       (b) Compressed Parquet+Zstd Schema-Opt features (from /wesad/gold/window_features)
-     -> Proves downstream ML accuracy/F1/AUC is preserved (delta ~ 0.0) after 76% compression!
-  2. Runs Spark MLlib K-Means clustering + PCA 2D projection on Gold features (for rubric clustering coverage).
-  3. Exports compact sklearn-compatible live_predictor.pkl & output/ml_validation.json for Streamlit Demo.
+Step 5A - Unified 100% Spark MLlib Validation & Live Demo Model Export:
+  1. Downstream Fidelity Proof (Spark MLlib Random Forest, 12 wrist features, Subject-Aware Split):
+       (a) Raw Uncompressed CSV Float64 (/wesad/bronze/multimodal_32hz)
+       (b) Compressed Parquet+Zstd Schema-Opt (/wesad/gold/window_features)
+  2. Spark MLlib Unsupervised K-Means Clustering (k=3) + PCA 2D projection.
+  3. Unified Spark MLlib Live Demo Model (Spark MLlib LogisticRegression on 6 wrist slider features):
+       - Trained & evaluated directly in Apache Spark MLlib on the exact same Subject-Aware Split!
+       - Records exact Accuracy, F1-Score, ROC-AUC in output/ml_validation.json (transparent & consistent!).
+       - Exports pure Spark MLlib StandardScaler + LogisticRegression weights to output/live_predictor.json
+         so the Streamlit Web App executes the EXACT Spark MLlib model with zero extra dependencies.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import pickle
 import time
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
-from sklearn.linear_model import LogisticRegression
-from sklearn.preprocessing import StandardScaler as SkScaler
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import DoubleType, IntegerType, StringType, StructField, StructType
 from pyspark.ml import Pipeline
-from pyspark.ml.classification import RandomForestClassifier as SparkRF
+from pyspark.ml.classification import LogisticRegression as SparkLR, RandomForestClassifier as SparkRF
 from pyspark.ml.clustering import KMeans
 from pyspark.ml.evaluation import BinaryClassificationEvaluator, ClusteringEvaluator, MulticlassClassificationEvaluator
 from pyspark.ml.feature import PCA, StandardScaler, VectorAssembler
@@ -60,6 +58,11 @@ WRIST_FEATURES = [
     "w_acc_mag_mean", "w_acc_mag_std",
 ]
 
+LIVE_DEMO_FEATURES = [
+    "w_eda_mean", "w_eda_std", "w_temp_mean",
+    "w_bvp_std", "w_acc_mag_mean", "w_acc_mag_std",
+]
+
 TEST_SUBJECTS = ["S15", "S16", "S17"]
 
 
@@ -67,6 +70,8 @@ def build_spark(master: str | None) -> SparkSession:
     builder = (
         SparkSession.builder.appName("WESAD-Spark-MLlib-Validation")
         .config("spark.sql.shuffle.partitions", "8")
+        .config("spark.hadoop.dfs.replication", "2")
+        .config("spark.hadoop.dfs.blocksize", "67108864")
     )
     if master:
         builder = builder.master(master)
@@ -76,7 +81,6 @@ def build_spark(master: str | None) -> SparkSession:
 
 
 def build_raw_csv_windows(spark: SparkSession, bronze_csv_path: str):
-    """Build identical 60s/10s wrist window features directly from raw uncompressed CSV Float64."""
     raw = (
         spark.read.option("header", True).schema(SCHEMA_32HZ_F64).csv(bronze_csv_path)
         .filter(F.col("label").isin([1, 2, 3, 4]))
@@ -117,23 +121,13 @@ def eval_spark_rf(df, source_name: str) -> tuple[dict, list[dict]]:
     test_df = df.filter(F.col("subject_id").isin(TEST_SUBJECTS)).cache()
 
     assembler = VectorAssembler(inputCols=WRIST_FEATURES, outputCol="features")
-    rf = SparkRF(
-        featuresCol="features",
-        labelCol="is_stress",
-        numTrees=60,
-        maxDepth=8,
-        seed=42,
-    )
+    rf = SparkRF(featuresCol="features", labelCol="is_stress", numTrees=60, maxDepth=8, seed=42)
     model = Pipeline(stages=[assembler, rf]).fit(train_df)
     preds = model.transform(test_df)
 
-    acc_eval = MulticlassClassificationEvaluator(labelCol="is_stress", metricName="accuracy")
-    f1_eval = MulticlassClassificationEvaluator(labelCol="is_stress", metricName="f1")
-    auc_eval = BinaryClassificationEvaluator(labelCol="is_stress", metricName="areaUnderROC")
-
-    acc = round(float(acc_eval.evaluate(preds)), 4)
-    f1 = round(float(f1_eval.evaluate(preds)), 4)
-    auc = round(float(auc_eval.evaluate(preds)), 4)
+    acc = round(float(MulticlassClassificationEvaluator(labelCol="is_stress", metricName="accuracy").evaluate(preds)), 4)
+    f1 = round(float(MulticlassClassificationEvaluator(labelCol="is_stress", metricName="f1").evaluate(preds)), 4)
+    auc = round(float(BinaryClassificationEvaluator(labelCol="is_stress", metricName="areaUnderROC").evaluate(preds)), 4)
     elapsed = round(time.time() - t0, 2)
 
     importances = model.stages[-1].featureImportances.toArray()
@@ -142,13 +136,11 @@ def eval_spark_rf(df, source_name: str) -> tuple[dict, list[dict]]:
         key=lambda x: x["importance"],
         reverse=True,
     )
-
-    train_n = train_df.count()
-    test_n = test_df.count()
+    train_n, test_n = train_df.count(), test_df.count()
     train_df.unpersist()
     test_df.unpersist()
 
-    print(f"[ML-CHECK] {source_name:<38s} | Acc={acc:.4f} | F1={f1:.4f} | AUC={auc:.4f} | Time={elapsed}s")
+    print(f"[SPARK-RF] {source_name:<38s} | Acc={acc:.4f} | F1={f1:.4f} | AUC={auc:.4f} | Time={elapsed}s")
     return {
         "source": source_name,
         "train_windows": train_n,
@@ -160,8 +152,60 @@ def eval_spark_rf(df, source_name: str) -> tuple[dict, list[dict]]:
     }, feat_imp
 
 
+def train_spark_live_demo_lr(gold_df) -> tuple[dict, dict]:
+    """Train & evaluate the EXACT Spark MLlib LogisticRegression used in the Web Demo (balanced class weights)."""
+    t0 = time.time()
+    train_df = gold_df.filter(~F.col("subject_id").isin(TEST_SUBJECTS)).cache()
+    test_df = gold_df.filter(F.col("subject_id").isin(TEST_SUBJECTS)).cache()
+
+    # Balanced class weights in Spark MLlib
+    total_tr = train_df.count()
+    pos_tr = train_df.filter(F.col("is_stress") == 1).count()
+    neg_tr = total_tr - pos_tr
+    w_pos = total_tr / (2.0 * max(pos_tr, 1))
+    w_neg = total_tr / (2.0 * max(neg_tr, 1))
+    train_w = train_df.withColumn("class_weight", F.when(F.col("is_stress") == 1, F.lit(w_pos)).otherwise(F.lit(w_neg)))
+
+    assembler = VectorAssembler(inputCols=LIVE_DEMO_FEATURES, outputCol="raw_vec")
+    scaler = StandardScaler(inputCol="raw_vec", outputCol="features", withMean=True, withStd=True)
+    lr = SparkLR(featuresCol="features", labelCol="is_stress", weightCol="class_weight", maxIter=100, regParam=0.01)
+
+    pipe_model = Pipeline(stages=[assembler, scaler, lr]).fit(train_w)
+    preds = pipe_model.transform(test_df)
+
+    acc = round(float(MulticlassClassificationEvaluator(labelCol="is_stress", metricName="accuracy").evaluate(preds)), 4)
+    f1 = round(float(MulticlassClassificationEvaluator(labelCol="is_stress", metricName="f1").evaluate(preds)), 4)
+    auc = round(float(BinaryClassificationEvaluator(labelCol="is_stress", metricName="areaUnderROC").evaluate(preds)), 4)
+    elapsed = round(time.time() - t0, 2)
+
+    scaler_model = pipe_model.stages[1]
+    lr_model = pipe_model.stages[2]
+    weights_payload = {
+        "engine": "Apache Spark MLlib LogisticRegression (6 wrist features)",
+        "features": LIVE_DEMO_FEATURES,
+        "mean": [float(v) for v in scaler_model.mean.toArray()],
+        "scale": [float(v) for v in scaler_model.std.toArray()],
+        "coef": [float(v) for v in lr_model.coefficients.toArray()],
+        "intercept": float(lr_model.intercept),
+        "test_metrics": {"accuracy": acc, "f1_score": f1, "roc_auc": auc},
+    }
+    metrics = {
+        "model": "Spark MLlib LogisticRegression (6 wrist features - Web Demo)",
+        "train_windows": total_tr,
+        "test_windows": test_df.count(),
+        "accuracy": acc,
+        "f1_score": f1,
+        "roc_auc": auc,
+        "elapsed_sec": elapsed,
+    }
+    train_df.unpersist()
+    test_df.unpersist()
+    print(f"[SPARK-LR DEMO] 6-feature Live Model           | Acc={acc:.4f} | F1={f1:.4f} | AUC={auc:.4f} | Time={elapsed}s")
+    return metrics, weights_payload
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Lightweight Spark MLlib Validation & Downstream Fidelity Check")
+    parser = argparse.ArgumentParser(description="Unified Spark MLlib Validation & Live Model Export")
     parser.add_argument("--hdfs-base", default="hdfs://namenode:9000/wesad")
     parser.add_argument("--output-dir", default="/opt/workspace/output")
     parser.add_argument("--master", default="spark://spark-master:7077")
@@ -171,10 +215,10 @@ def main():
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Downstream Fidelity Proof: Raw CSV Float64 vs Compressed Parquet+Zstd Opt
     gold_opt = spark.read.parquet(f"{args.hdfs_base}/gold/window_features")
     raw_csv_win = build_raw_csv_windows(spark, f"{args.hdfs_base}/bronze/multimodal_32hz")
 
+    # 1. Downstream Fidelity Proof (Spark MLlib RF)
     res_raw, _ = eval_spark_rf(raw_csv_win, "Raw CSV Uncompressed (Float64)")
     res_opt, feat_imp = eval_spark_rf(gold_opt, "Compressed Parquet+Zstd (Int8/Float32)")
 
@@ -182,7 +226,7 @@ def main():
     delta_f1 = round(abs(res_raw["f1_score"] - res_opt["f1_score"]), 4)
     delta_auc = round(abs(res_raw["roc_auc"] - res_opt["roc_auc"]), 4)
 
-    # 2. Unsupervised K-Means Clustering + PCA 2D on Spark MLlib
+    # 2. Unsupervised K-Means Clustering + PCA 2D (Spark MLlib)
     assembler = VectorAssembler(inputCols=WRIST_FEATURES, outputCol="raw_vec")
     scaler = StandardScaler(inputCol="raw_vec", outputCol="scaled_vec", withMean=True, withStd=True)
     pca = PCA(k=2, inputCol="scaled_vec", outputCol="pca_2d")
@@ -192,55 +236,37 @@ def main():
     clustered = km_pipe.transform(gold_opt)
     sil = round(float(ClusteringEvaluator(featuresCol="scaled_vec", predictionCol="cluster").evaluate(clustered)), 4)
 
-    cluster_pdf = (
-        clustered.select("subject_id", "state_name", "is_stress", "cluster", "pca_2d", "w_eda_mean", "w_temp_mean")
-        .toPandas()
-    )
+    cluster_pdf = clustered.select("subject_id", "state_name", "is_stress", "cluster", "pca_2d", "w_eda_mean", "w_temp_mean").toPandas()
     cluster_pdf["pca_x"] = cluster_pdf["pca_2d"].apply(lambda v: float(v[0]))
     cluster_pdf["pca_y"] = cluster_pdf["pca_2d"].apply(lambda v: float(v[1]))
-    cluster_pdf = cluster_pdf.drop(columns=["pca_2d"])
-    cluster_pdf.to_parquet(out_dir / "kmeans_pca.parquet", index=False)
+    cluster_pdf.drop(columns=["pca_2d"]).to_parquet(out_dir / "kmeans_pca.parquet", index=False)
 
-    # 3. Compact Pure-NumPy/JSON Live Predictor for Streamlit Demo (zero sklearn dependency in dashboard container)
-    demo_cols = ["w_eda_mean", "w_eda_std", "w_temp_mean", "w_bvp_std", "w_acc_mag_mean", "w_acc_mag_std"]
-    gold_pdf = gold_opt.select(["subject_id", "is_stress"] + demo_cols).toPandas()
-    tr = gold_pdf[~gold_pdf["subject_id"].isin(TEST_SUBJECTS)]
-    sk_scaler = SkScaler()
-    X_tr = sk_scaler.fit_transform(tr[demo_cols].values)
-    live_lr = LogisticRegression(class_weight="balanced", max_iter=500, random_state=42)
-    live_lr.fit(X_tr, tr["is_stress"].values)
-    live_payload = {
-        "features": demo_cols,
-        "mean": [float(v) for v in sk_scaler.mean_],
-        "scale": [float(v) for v in sk_scaler.scale_],
-        "coef": [float(v) for v in live_lr.coef_[0]],
-        "intercept": float(live_lr.intercept_[0]),
-    }
+    # 3. Unified Spark MLlib Live Demo Model (with exact evaluated test metrics)
+    demo_metrics, live_payload = train_spark_live_demo_lr(gold_opt)
     with open(out_dir / "live_predictor.json", "w", encoding="utf-8") as f:
         json.dump(live_payload, f, indent=2)
 
     payload = {
         "split_strategy": f"Subject-Aware Split (Train: 12 subjects | Unseen Test: {', '.join(TEST_SUBJECTS)})",
         "downstream_fidelity_comparison": [res_raw, res_opt],
+        "live_demo_model_metrics": demo_metrics,
         "fidelity_delta": {
             "delta_accuracy": delta_acc,
             "delta_f1": delta_f1,
             "delta_roc_auc": delta_auc,
-            "conclusion": "Compressed Parquet+Zstd (Int8/Float32) preserves downstream Stress ML performance while cutting storage by >76%.",
+            "conclusion": "Compressed Parquet+Zstd preserves downstream ML quality while cutting storage >76%.",
         },
         "feature_importance": feat_imp,
-        "kmeans_clustering": {
-            "k": 3,
-            "silhouette_score": sil,
-        },
+        "kmeans_clustering": {"k": 3, "silhouette_score": sil},
     }
     with open(out_dir / "ml_validation.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)
 
     print("\n" + "=" * 78)
-    print(f"[OK] ML Validation finished! Saved -> {out_dir / 'ml_validation.json'}")
-    print(f"  Downstream Delta -> dAcc={delta_acc} | dF1={delta_f1} | dAUC={delta_auc}")
-    print(f"  Spark MLlib K-Means (k=3) Silhouette Score = {sil}")
+    print(f"[OK] Unified Spark MLlib Validation finished! Saved -> {out_dir / 'ml_validation.json'}")
+    print(f"  RF Downstream Delta -> dAcc={delta_acc} | dF1={delta_f1} | dAUC={delta_auc}")
+    print(f"  Spark MLlib Live Demo LR (6 feat) -> Acc={demo_metrics['accuracy']} | F1={demo_metrics['f1_score']} | AUC={demo_metrics['roc_auc']}")
+    print(f"  Spark MLlib K-Means (k=3) Silhouette = {sil}")
     print("=" * 78)
     spark.stop()
 

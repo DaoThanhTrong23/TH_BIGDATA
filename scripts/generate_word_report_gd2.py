@@ -23,7 +23,7 @@ from docx.oxml.ns import nsdecls
 from docx.shared import Cm, Pt, RGBColor
 
 
-BASE_DIR = Path(r"D:\ThucHanhBigData\DOAN\GD2")
+BASE_DIR = Path(__file__).resolve().parent.parent
 WESAD_DIR = BASE_DIR / "WESAD"
 OUT_DIR = BASE_DIR / "output"
 DOC_DIR = BASE_DIR / "docs"
@@ -156,34 +156,61 @@ def generate_figures(comp: dict, fid: dict, pb: dict, ml: dict, disk: dict, ing:
     fig.savefig(FIG_DIR / "fig3_ecg_fidelity.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
-    # --- HÌNH 4: XỬ LÝ SONG SONG & SHUFFLE PARTITIONS ---
+    # --- HÌNH 4: XỬ LÝ SONG SONG CÔNG BẰNG & SHUFFLE PARTITIONS ---
     sh = pd.DataFrame(pb["shuffle_partitions_tuning"])
     best_sh = sh.loc[sh["elapsed_sec"].idxmin()]
-    labels_sc = ["Pandas\n1 nhân tuần tự", "Spark 1 nhân\nchạy nguội", "Spark 2 nhân\nchạy nguội", "Spark 4 nhân\nchạy nguội", f"Spark 4 nhân\nấm, {int(best_sh['shuffle_partitions'])} phân vùng"]
-    vals_sc = [r["elapsed_sec"] for r in pb["strong_scaling"]] + [float(best_sh["elapsed_sec"])]
-    cols_sc = ["#B91C1C", "#9CA3AF", "#9CA3AF", "#6B7280", "#111111"]
+    lbl_map = {
+        "Pandas 1 Core (CSV thô)": "Pandas 1 nhân\nCSV thô",
+        "Pandas 1 Core (Parquet+Zstd)": "Pandas 1 nhân\nParquet+Zstd",
+        "Apache Spark (1 Core, Warm)": "Spark 1 nhân\nchạy ấm",
+        "Apache Spark (2 Cores, Warm)": "Spark 2 nhân\nchạy ấm",
+        "Apache Spark (4 Cores, Warm)": "Spark 4 nhân\nchạy ấm",
+    }
+    labels_sc = [lbl_map.get(r["engine"], r["engine"]) for r in pb["strong_scaling"]]
+    vals_sc = [r["elapsed_sec"] for r in pb["strong_scaling"]]
+    cols_sc = ["#B91C1C", "#D97706", "#9CA3AF", "#6B7280", "#111111"][: len(vals_sc)]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.1))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2))
     bars = ax1.bar(labels_sc, vals_sc, color=cols_sc, width=0.56)
     ax1.set_title("Cửa sổ trượt 60 giây trên 2,779,776 dòng: Pandas và Spark", fontweight="bold", pad=10)
     ax1.set_ylabel("Thời gian thực thi, đơn vị giây")
     ax1.set_ylim(0, max(vals_sc) * 1.24)
     base_p = vals_sc[0]
     for bar, v in zip(bars, vals_sc):
-        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.2, f"{v:.2f} s\nnhanh {base_p/v:.1f}x", ha="center", va="bottom", fontsize=8.2)
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.16, f"{v:.2f} s\nnhanh {base_p/v:.2f}x", ha="center", va="bottom", fontsize=8.0)
 
     ax2.plot(sh["shuffle_partitions"], sh["elapsed_sec"], marker="o", color="#111111", lw=2.0, markersize=7)
-    ax2.scatter([best_sh["shuffle_partitions"]], [best_sh["elapsed_sec"]], color="#C2410C", s=90, zorder=5, label=f"Điểm tối ưu tại {int(best_sh['shuffle_partitions'])} phân vùng: {best_sh['elapsed_sec']:.3f} s")
+    ax2.scatter([best_sh["shuffle_partitions"]], [best_sh["elapsed_sec"]], color="#C2410C", s=90, zorder=5, label=f"Điểm nhanh nhất tại {int(best_sh['shuffle_partitions'])} phân vùng: {best_sh['elapsed_sec']:.3f} s")
     for x, y in zip(sh["shuffle_partitions"], sh["elapsed_sec"]):
         ax2.annotate(f"{y:.3f} s", (x, y), textcoords="offset points", xytext=(0, 9), ha="center", fontsize=8.6)
     ax2.set_title("Ảnh hưởng của tham số spark.sql.shuffle.partitions trên 4 nhân", fontweight="bold", pad=10)
     ax2.set_xlabel("Số phân vùng shuffle")
     ax2.set_ylabel("Thời gian thực thi, đơn vị giây")
-    ax2.set_ylim(0, sh["elapsed_sec"].max() * 1.25)
+    ax2.set_ylim(0, sh["elapsed_sec"].max() * 1.28)
     ax2.legend(loc="upper right", frameon=False, fontsize=8.4)
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig4_parallel_scaling.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
+
+    # --- HÌNH 7: HADOOP MAPREDUCE STREAMING vs APACHE SPARK ---
+    mr_path = OUT_DIR / "mr_vs_spark.json"
+    if mr_path.exists():
+        mr = json.loads(mr_path.read_text(encoding="utf-8"))
+        mr_rows = mr["comparison"]
+        mr_lbls = ["Hadoop MapReduce\nCSV, Disk Shuffle", "Apache Spark 4 nhân\ncùng nguồn CSV thô", "Apache Spark 4 nhân\nParquet + Zstd"]
+        mr_vals = [r["elapsed_sec"] for r in mr_rows]
+        mr_sps = [r["speedup_vs_mr"] for r in mr_rows]
+        mr_cols = ["#B91C1C", "#6B7280", "#111111"]
+        fig, ax = plt.subplots(figsize=(8.8, 3.8))
+        bm = ax.bar(mr_lbls, mr_vals, color=mr_cols, width=0.5)
+        ax.set_title("Đối chứng Hadoop MapReduce và Apache Spark trên 4,255,300 dòng 700 Hz", fontweight="bold", pad=10)
+        ax.set_ylabel("Thời gian thực thi, đơn vị giây")
+        ax.set_ylim(0, max(mr_vals) * 1.24)
+        for bar, v, sp in zip(bm, mr_vals, mr_sps):
+            ax.text(bar.get_x() + bar.get_width() / 2, v + 0.3, f"{v:.3f} s\nnhanh {sp:.2f}x", ha="center", va="bottom", fontsize=8.8, fontweight="bold")
+        fig.tight_layout()
+        fig.savefig(FIG_DIR / "fig7_mr_vs_spark.png", dpi=200, bbox_inches="tight")
+        plt.close(fig)
 
     # --- HÌNH 5: 3 KỸ THUẬT TỐI ƯU SPARK ---
     pp, cc, jn = pb["partition_pruning"], pb["caching"], pb["join_optimization"]
@@ -445,10 +472,14 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
     pp, cc, jn = pb["partition_pruning"], pb["caching"], pb["join_optimization"]
     sh_list = pb["shuffle_partitions_tuning"]
     best_sh = min(sh_list, key=lambda x: x["elapsed_sec"])
-    t_pandas = pb["strong_scaling"][0]["elapsed_sec"]
-    t_sp1 = pb["strong_scaling"][1]["elapsed_sec"]
-    t_sp4_cold = pb["strong_scaling"][3]["elapsed_sec"]
-    warm_sp = t_pandas / best_sh["elapsed_sec"]
+    t_pandas_csv = pb["strong_scaling"][0]["elapsed_sec"]
+    t_pandas_pq = pb["strong_scaling"][1]["elapsed_sec"]
+    t_sp1 = pb["strong_scaling"][2]["elapsed_sec"]
+    t_sp2 = pb["strong_scaling"][3]["elapsed_sec"]
+    t_sp4 = pb["strong_scaling"][4]["elapsed_sec"]
+    warm_sp_csv = t_pandas_csv / best_sh["elapsed_sec"]
+    warm_sp_pq = t_pandas_pq / best_sh["elapsed_sec"]
+    mr_data = load_json("mr_vs_spark.json") if (OUT_DIR / "mr_vs_spark.json").exists() else None
 
     r0_ml, r1_ml = ml["downstream_fidelity_comparison"]
     ml_speedup = r0_ml["elapsed_sec"] / max(r1_ml["elapsed_sec"], 0.01)
@@ -746,42 +777,63 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
 
     sc_rows = []
     eng_vn = {
-        "Pandas (Single-Core Sequential)": "Pandas tuần tự 1 nhân",
-        "Apache Spark (1 Core)": "Apache Spark 1 nhân, chạy nguội",
-        "Apache Spark (2 Cores)": "Apache Spark 2 nhân, chạy nguội",
-        "Apache Spark (4 Cores)": "Apache Spark 4 nhân, chạy nguội",
+        "Pandas 1 Core (CSV thô)": "Pandas tuần tự 1 nhân, đọc CSV thô",
+        "Pandas 1 Core (Parquet+Zstd)": "Pandas tuần tự 1 nhân, đọc Parquet+Zstd",
+        "Apache Spark (1 Core, Warm)": "Apache Spark 1 nhân, chạy ấm, đọc Parquet+Zstd",
+        "Apache Spark (2 Cores, Warm)": "Apache Spark 2 nhân, chạy ấm, đọc Parquet+Zstd",
+        "Apache Spark (4 Cores, Warm)": "Apache Spark 4 nhân, chạy ấm, đọc Parquet+Zstd",
     }
     for r in pb["strong_scaling"]:
         sc_rows.append([
             eng_vn.get(r["engine"], r["engine"]),
             str(r["cores"]),
             f"{r['elapsed_sec']:.3f} s",
-            f"{r['speedup_vs_pandas']:.2f}x",
-            f"{r['windows']:,}",
+            f"{r['speedup_vs_pandas_csv']:.2f}x",
+            f"{r['speedup_vs_pandas_parquet']:.2f}x",
         ])
     sc_rows.append([
-        f"Apache Spark 4 nhân, chạy ấm, {best_sh['shuffle_partitions']} phân vùng shuffle",
+        f"Apache Spark 4 nhân, tinh chỉnh {best_sh['shuffle_partitions']} phân vùng shuffle",
         "4",
         f"{best_sh['elapsed_sec']:.3f} s",
-        f"{warm_sp:.2f}x",
-        f"{best_sh['windows']:,}",
+        f"{warm_sp_csv:.2f}x",
+        f"{warm_sp_pq:.2f}x",
     ])
     add_styled_table(
         doc,
-        ["Cấu hình thực thi", "Số nhân", "Thời gian", "So với Pandas", "Số cửa sổ Gold"],
+        ["Cấu hình thực thi", "Số nhân", "Thời gian", "So với Pandas CSV", "So với Pandas Parquet"],
         sc_rows,
-        col_widths=[6.8, 1.8, 2.2, 2.8, 2.4],
+        col_widths=[6.4, 1.7, 2.1, 2.9, 2.9],
     )
 
-    add_figure(doc, FIG_DIR / "fig4_parallel_scaling.png", "Hình 4.1. So sánh thời gian xử lý cửa sổ trượt giữa Pandas và Spark cùng đường cong tinh chỉnh số phân vùng shuffle.")
+    add_figure(doc, FIG_DIR / "fig4_parallel_scaling.png", "Hình 4.1. So sánh công bằng giữa Pandas đọc CSV, Pandas đọc Parquet và Apache Spark chạy ấm cùng ảnh hưởng của phân vùng shuffle.")
 
     add_p(
         doc,
-        f"Kết quả phản ánh đúng định luật Amdahl trong hệ thống phân tán. Ở lần khởi chạy nguội đầu tiên trên tệp Parquet đã nén gọn chỉ {r32_opt['logical_mb']:.2f} MB, chi phí khởi tạo Executor và điều phối mạng giữa hai container làm cấu hình 4 nhân mất {t_sp4_cold:.3f} giây, cao hơn nhẹ so với cấu hình 1 nhân mất {t_sp1:.3f} giây. Tuy nhiên khi máy ảo Java đã được làm nóng và đặt spark.sql.shuffle.partitions bằng {best_sh['shuffle_partitions']}, cấu hình 4 nhân chỉ mất {best_sh['elapsed_sec']:.3f} giây để hoàn tất toàn bộ {best_sh['windows']:,} cửa sổ trượt, nhanh hơn Pandas chạy tuần tự mất {t_pandas:.3f} giây tới {warm_sp:.1f} lần. Khi tăng tiếp số phân vùng shuffle lên 32, thời gian tăng nhẹ lên {sh_list[-1]['elapsed_sec']:.3f} giây do chi phí quản lý quá nhiều tác vụ nhỏ.",
+        f"Thí nghiệm tách bạch rõ hai nguồn tăng tốc trong Big Data. Thứ nhất, chỉ riêng việc chuyển định dạng từ CSV thô sang Parquet nén Zstd trên cùng 1 nhân Pandas đã giảm thời gian từ {t_pandas_csv:.3f} giây xuống {t_pandas_pq:.3f} giây, nhanh hơn {t_pandas_csv/t_pandas_pq:.2f} lần. Thứ hai, khi đưa lên cụm Apache Spark với cùng định dạng Parquet nén Zstd và làm nóng máy ảo Java trước khi đo, thời gian giảm đều theo số nhân từ {t_sp1:.3f} giây ở 1 nhân xuống {t_sp2:.3f} giây ở 2 nhân và {t_sp4:.3f} giây ở 4 nhân. Khi tinh chỉnh tham số spark.sql.shuffle.partitions lên {best_sh['shuffle_partitions']}, cấu hình 4 nhân đạt {best_sh['elapsed_sec']:.3f} giây, nhanh hơn Pandas đọc CSV {warm_sp_csv:.2f} lần và nhanh hơn Pandas đọc Parquet {warm_sp_pq:.2f} lần.",
         indent=1.0,
     )
 
-    add_heading(doc, "4.3. Kết quả ba kỹ thuật tối ưu thực thi trên Apache Spark", level=2)
+    if mr_data:
+        add_heading(doc, "4.3. Đối chứng trực tiếp Hadoop MapReduce Streaming và Apache Spark", level=2)
+        mr_rows = mr_data["comparison"]
+        add_p(
+            doc,
+            f"Để đánh giá vai trò xử lý giữa Hadoop MapReduce truyền thống và Apache Spark, nhóm chạy cùng một bài toán lọc nhãn hợp lệ và tổng hợp trung bình ECG, EDA, hô hấp theo từng nhãn trên toàn bộ {n700:,} dòng 700 Hz lưu trên HDFS. Kết quả thực nghiệm trong output/mr_vs_spark.json cho thấy Hadoop MapReduce Streaming chạy qua 6 phân mảnh đầu vào với cơ chế ghi trung gian xuống đĩa mất {mr_rows[0]['elapsed_sec']:.3f} giây. Trên cùng nguồn CSV thô đó, Apache Spark 4 nhân xử lý trên bộ nhớ chỉ mất {mr_rows[1]['elapsed_sec']:.3f} giây, nhanh hơn {mr_rows[1]['speedup_vs_mr']:.2f} lần. Khi kết hợp thêm tầng nén Parquet và Zstd, Apache Spark rút ngắn thời gian xuống còn {mr_rows[2]['elapsed_sec']:.3f} giây, nhanh hơn Hadoop MapReduce tới {mr_rows[2]['speedup_vs_mr']:.2f} lần.",
+            indent=1.0,
+        )
+        add_styled_table(
+            doc,
+            ["Động cơ xử lý và nguồn dữ liệu 700 Hz", "Thời gian thực thi", "Tăng tốc so với MapReduce"],
+            [
+                ["Hadoop MapReduce Streaming, đọc CSV và ghi trung gian đĩa", f"{mr_rows[0]['elapsed_sec']:.3f} s", f"{mr_rows[0]['speedup_vs_mr']:.2f}x"],
+                ["Apache Spark 4 nhân, đọc cùng nguồn CSV thô", f"{mr_rows[1]['elapsed_sec']:.3f} s", f"{mr_rows[1]['speedup_vs_mr']:.2f}x"],
+                ["Apache Spark 4 nhân, đọc Parquet kết hợp Zstd", f"{mr_rows[2]['elapsed_sec']:.3f} s", f"{mr_rows[2]['speedup_vs_mr']:.2f}x"],
+            ],
+            col_widths=[8.4, 3.6, 4.0],
+        )
+        add_figure(doc, FIG_DIR / "fig7_mr_vs_spark.png", "Hình 4.2. So sánh tốc độ tổng hợp trên 4,255,300 dòng 700 Hz giữa Hadoop MapReduce Streaming và Apache Spark.", width_cm=13.5)
+
+    add_heading(doc, "4.4. Kết quả ba kỹ thuật tối ưu thực thi trên Apache Spark", level=2)
     add_styled_table(
         doc,
         ["Kỹ thuật tối ưu", "Kịch bản đo thực tế", "Chưa tối ưu", "Đã tối ưu", "Tăng tốc"],
@@ -792,9 +844,9 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
         ],
         col_widths=[3.2, 5.4, 2.5, 2.5, 2.4],
     )
-    add_figure(doc, FIG_DIR / "fig5_spark_optimizations.png", "Hình 4.2. Thời gian thực thi trước và sau khi áp dụng ba kỹ thuật tối ưu song song trên Apache Spark.")
+    add_figure(doc, FIG_DIR / "fig5_spark_optimizations.png", "Hình 4.3. Thời gian thực thi trước và sau khi áp dụng ba kỹ thuật tối ưu song song trên Apache Spark.")
 
-    add_heading(doc, "4.4. Kế hoạch thực thi Catalyst và kiểm thử chịu lỗi HDFS", level=2)
+    add_heading(doc, "4.5. Kế hoạch thực thi Catalyst và kiểm thử chịu lỗi HDFS", level=2)
     add_p(
         doc,
         "Đoạn trích nguyên văn dưới đây lấy từ tệp output/spark_explain_plans.txt xác nhận bộ tối ưu Catalyst đã tự động áp dụng PartitionFilters để chỉ đọc phân vùng của S2, PushedFilters để lọc nhãn ngay ở tầng Parquet, ReadSchema để chỉ nạp đúng các cột cần dùng và BroadcastHashJoin để tránh xáo trộn dữ liệu qua mạng:",
@@ -830,14 +882,22 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
         f"Số liệu trong tệp output/ml_validation.json đánh giá cùng một mô hình Random Forest gồm 60 cây trên Spark MLlib theo chiến lược chia tập tách biệt hoàn toàn đối tượng, gồm 12 đối tượng huấn luyện từ S2 đến S14 với {r0_ml['train_windows']:,} cửa sổ và 3 đối tượng kiểm thử chưa từng xuất hiện là S15, S16, S17 với {r0_ml['test_windows']:,} cửa sổ. Khi chuyển nguồn đầu vào từ CSV không nén sang Parquet kết hợp Zstd, thời gian huấn luyện và đánh giá giảm từ {r0_ml['elapsed_sec']:.2f} giây xuống {r1_ml['elapsed_sec']:.2f} giây, nhanh hơn {ml_speedup:.2f} lần. Độ chính xác đạt {r1_ml['accuracy']*100:.2f}% và F1-Score đạt {r1_ml['f1_score']*100:.2f}%, tương đương bản gốc trên CSV đạt {r0_ml['accuracy']*100:.2f}% Accuracy và {r0_ml['f1_score']*100:.2f}% F1-Score. Bên cạnh đó, thuật toán phân cụm không giám sát K-Means với k bằng 3 trên Spark MLlib đạt hệ số Silhouette bằng {ml['kmeans_clustering']['silhouette_score']:.4f}.",
         indent=1.0,
     )
+    ml_rows = [
+        ["Random Forest trên CSV 32 Hz không nén, Float64", f"{r0_ml['train_windows']:,}", f"{r0_ml['test_windows']:,}", f"{r0_ml['accuracy']*100:.2f}%", f"{r0_ml['f1_score']*100:.2f}%", f"{r0_ml['roc_auc']:.4f}", f"{r0_ml['elapsed_sec']:.2f} s"],
+        ["Random Forest trên Parquet + Zstd, Int8 và Float32", f"{r1_ml['train_windows']:,}", f"{r1_ml['test_windows']:,}", f"{r1_ml['accuracy']*100:.2f}%", f"{r1_ml['f1_score']*100:.2f}%", f"{r1_ml['roc_auc']:.4f}", f"{r1_ml['elapsed_sec']:.2f} s"],
+    ]
+    if ml.get("live_demo_model_metrics"):
+        dm = ml["live_demo_model_metrics"]
+        ml_rows.append([
+            "Spark MLlib LogisticRegression 6 đặc trưng phục vụ Web Demo",
+            f"{dm['train_windows']:,}", f"{dm['test_windows']:,}",
+            f"{dm['accuracy']*100:.2f}%", f"{dm['f1_score']*100:.2f}%", f"{dm['roc_auc']:.4f}", f"{dm['elapsed_sec']:.2f} s",
+        ])
     add_styled_table(
         doc,
-        ["Nguồn dữ liệu đầu vào", "Cửa sổ huấn luyện", "Cửa sổ kiểm thử", "Accuracy", "F1-Score", "ROC-AUC", "Thời gian"],
-        [
-            ["CSV 32 Hz không nén, kiểu Float64", f"{r0_ml['train_windows']:,}", f"{r0_ml['test_windows']:,}", f"{r0_ml['accuracy']*100:.2f}%", f"{r0_ml['f1_score']*100:.2f}%", f"{r0_ml['roc_auc']:.4f}", f"{r0_ml['elapsed_sec']:.2f} s"],
-            ["Parquet + Zstd, kiểu Int8 và Float32", f"{r1_ml['train_windows']:,}", f"{r1_ml['test_windows']:,}", f"{r1_ml['accuracy']*100:.2f}%", f"{r1_ml['f1_score']*100:.2f}%", f"{r1_ml['roc_auc']:.4f}", f"{r1_ml['elapsed_sec']:.2f} s"],
-        ],
-        col_widths=[4.8, 2.0, 2.0, 1.8, 1.8, 1.8, 1.8],
+        ["Mô hình Spark MLlib và nguồn dữ liệu", "Huấn luyện", "Kiểm thử", "Accuracy", "F1-Score", "ROC-AUC", "Thời gian"],
+        ml_rows,
+        col_widths=[5.2, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8],
     )
     add_figure(doc, FIG_DIR / "fig6_ml_validation.png", "Hình 5.1. Đối chứng độ chính xác mô hình trước và sau khi nén cùng tám đặc trưng cảm biến cổ tay quan trọng nhất.")
 
@@ -873,7 +933,7 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
     add_heading(doc, "6.2. Kết luận và hướng phát triển", level=2)
     add_p(
         doc,
-        f"Hệ thống đã giải quyết trọn vẹn hai bài toán cốt lõi của học phần Dữ liệu lớn trên tập dữ liệu thực tế WESAD dung lượng {disk['total_gb']} GB với {total_rows:,} bản ghi đã xử lý. Về kỹ thuật nén bảo toàn bản chất dữ liệu, lưu trữ hướng cột Parquet kết hợp Zstd đạt tỷ lệ nén {r700_zstd['compression_ratio']:.2f} lần, tiết kiệm {r700_zstd['space_saving_pct']:.2f}% dung lượng trên tập 700 Hz, giữ nguyên {r700_zstd['input_partitions']} phân vùng đọc song song và đạt sai số tái tạo RMSE bằng 0.0000000 cùng hệ số tương quan bằng 1.000000. Về kỹ thuật xử lý song song, cụm Hadoop HDFS và Apache Spark đạt tốc độ xử lý cửa sổ trượt nhanh hơn Pandas đơn luồng {warm_sp:.1f} lần ở trạng thái ấm với 16 phân vùng shuffle, tăng tốc {pp['speedup_x']:.2f} lần nhờ Partition Pruning, {cc['warm_speedup_x']:.2f} lần nhờ In-Memory Caching, {jn['speedup_x']:.2f} lần nhờ BroadcastHashJoin và đảm bảo mất 0% dữ liệu khi tắt đột ngột một DataNode. Trong giai đoạn phát triển tiếp theo, hệ thống có thể mở rộng tích hợp Apache Kafka và Spark Structured Streaming để xử lý dòng tín hiệu cảm biến thời gian thực.",
+        f"Hệ thống đã giải quyết trọn vẹn hai bài toán cốt lõi của học phần Dữ liệu lớn trên tập dữ liệu thực tế WESAD dung lượng {disk['total_gb']} GB với {total_rows:,} bản ghi đã xử lý. Về kỹ thuật nén bảo toàn bản chất dữ liệu, lưu trữ hướng cột Parquet kết hợp Zstd đạt tỷ lệ nén {r700_zstd['compression_ratio']:.2f} lần, tiết kiệm {r700_zstd['space_saving_pct']:.2f}% dung lượng trên tập 700 Hz, giữ nguyên {r700_zstd['input_partitions']} phân vùng đọc song song và đạt sai số tái tạo RMSE bằng 0.0000000 cùng hệ số tương quan bằng 1.000000. Về kỹ thuật xử lý song song, cụm Hadoop HDFS và Apache Spark xử lý cửa sổ trượt nhanh hơn Pandas đọc CSV {warm_sp_csv:.2f} lần và nhanh hơn Pandas đọc Parquet {warm_sp_pq:.2f} lần, vượt trội Hadoop MapReduce Streaming {mr_data['comparison'][2]['speedup_vs_mr']:.2f} lần trên tập 700 Hz, đồng thời tăng tốc {pp['speedup_x']:.2f} lần nhờ Partition Pruning, {cc['warm_speedup_x']:.2f} lần nhờ In-Memory Caching, {jn['speedup_x']:.2f} lần nhờ BroadcastHashJoin và đảm bảo mất 0% dữ liệu khi tắt đột ngột một DataNode.",
         indent=1.0,
     )
 

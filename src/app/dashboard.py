@@ -92,6 +92,7 @@ def short_fmt(name: str) -> str:
     m = {
         "CSV (Uncompressed - Baseline)": "CSV thô",
         "CSV + Gzip (Row Compression)": "CSV + Gzip",
+        "CSV + Gzip (Row Compression, Multi-file)": "CSV + Gzip",
         "Parquet + Snappy (Float64)": "Parquet + Snappy",
         "Parquet + Zstd (Float64)": "Parquet + Zstd (F64)",
         "ORC + Zlib (Float64)": "ORC + Zlib",
@@ -458,6 +459,7 @@ elif page == "parallel":
     st.markdown(f'<h1 class="pg-title">{svg("cpu", 19)}Xử lý song song trên Hadoop HDFS & Apache Spark</h1>', unsafe_allow_html=True)
 
     pb = load_json("parallel_benchmark.json")
+    mr_sp = load_json("mr_vs_spark.json")
     plans_path = OUTPUT_DIR / "spark_explain_plans.txt"
     if not pb:
         st.stop()
@@ -465,11 +467,14 @@ elif page == "parallel":
     pp, cc, jn = pb["partition_pruning"], pb["caching"], pb["join_optimization"]
     sh = pd.DataFrame(pb["shuffle_partitions_tuning"])
     best_sh = sh.loc[sh["elapsed_sec"].idxmin()]
-    pandas_t = pb["strong_scaling"][0]["elapsed_sec"]
-    warm_sp = round(pandas_t / max(best_sh["elapsed_sec"], 0.001), 1)
+    scaling_rows = pb["strong_scaling"]
+    pandas_csv_t = scaling_rows[0]["elapsed_sec"]
+    spark_4c_row = next((r for r in scaling_rows if r.get("cores") == 4), None)
+    best_spark_t = spark_4c_row["elapsed_sec"] if spark_4c_row else float(best_sh["elapsed_sec"])
+    warm_sp = round(pandas_csv_t / max(best_spark_t, 0.001), 1)
 
     metric_strip([
-        ("Spark 4C vs Pandas", f"{warm_sp}x", f"{pandas_t:.2f}s → {best_sh['elapsed_sec']:.3f}s (Warm, 16p)"),
+        ("Spark 4C vs Pandas CSV", f"{warm_sp}x", f"{pandas_csv_t:.2f}s → {best_spark_t:.3f}s (Warm)"),
         ("Partition Pruning", f"{pp['speedup_x']}x", f"{pp['unpartitioned_sec']}s → {pp['partitioned_sec']}s (1/15 thư mục)"),
         ("In-Memory Caching", f"{cc['warm_speedup_x']}x", f"{cc['no_cache_4queries_sec']}s → {cc['cached_warm_4queries_sec']}s"),
         ("BroadcastHashJoin", f"{jn['speedup_x']}x", f"{jn['sort_merge_shuffle_sec']}s → {jn['broadcast_hash_sec']}s"),
@@ -478,21 +483,25 @@ elif page == "parallel":
     c1, c2 = st.columns(2)
     with c1:
         short_e = {
-            "Pandas (Single-Core Sequential)": "Pandas (1C)",
-            "Apache Spark (1 Core)": "Spark 1C (Cold)",
-            "Apache Spark (2 Cores)": "Spark 2C (Cold)",
-            "Apache Spark (4 Cores)": "Spark 4C (Cold)",
+            "Pandas (Single-Core Sequential)": "Pandas CSV",
+            "Pandas 1 Core (CSV thô)": "Pandas (CSV)",
+            "Pandas 1 Core (Parquet+Zstd)": "Pandas (Parquet)",
+            "Apache Spark (1 Core)": "Spark 1C",
+            "Apache Spark (2 Cores)": "Spark 2C",
+            "Apache Spark (4 Cores)": "Spark 4C",
+            "Apache Spark (1 Core, Warm)": "Spark 1C (Warm)",
+            "Apache Spark (2 Cores, Warm)": "Spark 2C (Warm)",
+            "Apache Spark (4 Cores, Warm)": "Spark 4C (Warm)",
         }
-        rows_sc = list(pb["strong_scaling"]) + [{"engine": f"Spark 4C (Warm)", "elapsed_sec": float(best_sh["elapsed_sec"]), "speedup_vs_pandas": warm_sp}]
-        df_sc = pd.DataFrame(rows_sc)
+        df_sc = pd.DataFrame(scaling_rows)
         df_sc["lbl"] = df_sc["engine"].apply(lambda x: short_e.get(x, x))
-        cols_sc = ["#B91C1C" if "Pandas" in x else ("#111111" if "Warm" in x else "#D4D4D4") for x in df_sc["lbl"]]
+        cols_sc = ["#B91C1C" if "Pandas (CSV)" in x or x == "Pandas CSV" else ("#111111" if "4C" in x else "#A3A3A3") for x in df_sc["lbl"]]
         fig_sc = go.Figure(go.Bar(
             x=df_sc["lbl"], y=df_sc["elapsed_sec"], marker_color=cols_sc,
             text=[f"{t:.2f}s ({s}x)" for t, s in zip(df_sc["elapsed_sec"], df_sc["speedup_vs_pandas"])], textposition="outside",
         ))
         fig_sc.update_layout(title="Sliding Window 60s/10s (2.78M dòng): Pandas vs Spark", yaxis_title="Giây")
-        fig_sc.update_yaxes(range=[0, df_sc["elapsed_sec"].max() * 1.2])
+        fig_sc.update_yaxes(range=[0, df_sc["elapsed_sec"].max() * 1.22])
         st.plotly_chart(clean_chart(fig_sc, height=370, show_legend=False), use_container_width=True)
 
     with c2:
@@ -505,6 +514,18 @@ elif page == "parallel":
         fig_sh.update_layout(title="Tinh chỉnh spark.sql.shuffle.partitions (4 Cores)", xaxis_title="Shuffle Partitions", yaxis_title="Giây")
         fig_sh.update_yaxes(range=[0, sh["elapsed_sec"].max() * 1.25])
         st.plotly_chart(clean_chart(fig_sh, height=370, show_legend=False), use_container_width=True)
+
+    if mr_sp:
+        st.markdown(f'<h3 class="sub-title">{svg("database", 15)}Đối chứng trực tiếp Hadoop MapReduce Streaming vs Apache Spark (4.25M dòng 700 Hz)</h3>', unsafe_allow_html=True)
+        df_mr = pd.DataFrame(mr_sp["comparison"])
+        mr_cols = ["#B91C1C" if "MapReduce" in e else ("#111111" if "Parquet" in e else "#737373") for e in df_mr["engine"]]
+        fig_mr = go.Figure(go.Bar(
+            x=df_mr["engine"], y=df_mr["elapsed_sec"], marker_color=mr_cols,
+            text=[f"{t:.2f}s ({s}x)" for t, s in zip(df_mr["elapsed_sec"], df_mr["speedup_vs_mr"])], textposition="outside",
+        ))
+        fig_mr.update_layout(title="GROUP BY label trên 4,255,300 dòng 700 Hz HDFS: MapReduce vs Spark", yaxis_title="Giây")
+        fig_mr.update_yaxes(range=[0, df_mr["elapsed_sec"].max() * 1.24])
+        st.plotly_chart(clean_chart(fig_mr, height=340, show_legend=False), use_container_width=True)
 
     opt_df = pd.DataFrame([
         {"Kỹ thuật": "Partition Pruning (S2)", "Trạng thái": "Chưa tối ưu", "Giây": pp["unpartitioned_sec"]},
@@ -650,7 +671,19 @@ elif page == "validation":
                 fig_km.update_traces(marker=dict(size=5))
                 st.plotly_chart(clean_chart(fig_km, height=350, show_legend=True), use_container_width=True)
 
-        st.dataframe(pd.DataFrame(ml["downstream_fidelity_comparison"]), use_container_width=True, hide_index=True)
+        tbl_rows = list(ml["downstream_fidelity_comparison"])
+        if ml.get("live_demo_model_metrics"):
+            dm = ml["live_demo_model_metrics"]
+            tbl_rows.append({
+                "source": dm["model"],
+                "train_windows": dm["train_windows"],
+                "test_windows": dm["test_windows"],
+                "accuracy": dm["accuracy"],
+                "f1_score": dm["f1_score"],
+                "roc_auc": dm["roc_auc"],
+                "elapsed_sec": dm["elapsed_sec"],
+            })
+        st.dataframe(pd.DataFrame(tbl_rows), use_container_width=True, hide_index=True)
 
     if tl is not None:
         st.markdown('<h3 class="sub-title">Chuỗi thời gian 1 Hz theo đối tượng</h3>', unsafe_allow_html=True)

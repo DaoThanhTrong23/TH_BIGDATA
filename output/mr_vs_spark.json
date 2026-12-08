@@ -1,0 +1,51 @@
+{
+  "dataset": "S2 Raw 700 Hz on HDFS (4,255,300 rows, 374.23 MB CSV / 57.36 MB Parquet+Zstd)",
+  "task": "Filter label IN (1,2,3,4) + GROUP BY label (COUNT, AVG c_ecg, AVG c_eda, AVG c_resp)",
+  "comparison": [
+    {
+      "engine": "Hadoop MapReduce Streaming (CSV, Disk Shuffle)",
+      "elapsed_sec": 14.399,
+      "speedup_vs_mr": 1.0
+    },
+    {
+      "engine": "Apache Spark 4 Cores (Cùng nguồn CSV thô)",
+      "elapsed_sec": 5.277,
+      "speedup_vs_mr": 2.73
+    },
+    {
+      "engine": "Apache Spark 4 Cores (Parquet + Zstd tối ưu)",
+      "elapsed_sec": 2.223,
+      "speedup_vs_mr": 6.48
+    }
+  ],
+  "label_summary": [
+    {
+      "label": 1,
+      "count": 800800,
+      "avg_ecg": 0.001173,
+      "avg_eda": 2.056517,
+      "avg_resp": 0.038437
+    },
+    {
+      "label": 2,
+      "count": 430500,
+      "avg_ecg": 0.001151,
+      "avg_eda": 1.796925,
+      "avg_resp": 0.064517
+    },
+    {
+      "label": 3,
+      "count": 253400,
+      "avg_ecg": 0.001215,
+      "avg_eda": 0.737213,
+      "avg_resp": 0.048848
+    },
+    {
+      "label": 4,
+      "count": 537599,
+      "avg_ecg": 0.001234,
+      "avg_eda": 0.709764,
+      "avg_resp": 0.057916
+    }
+  ]
+}
