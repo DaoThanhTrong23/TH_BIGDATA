@@ -99,8 +99,8 @@ Kết quả phải hiện `Live datanodes (2)`.
 #### Bước 2.3: Trích xuất dữ liệu và nạp lên Hadoop HDFS tầng Bronze
 
 ```powershell
-# Trích xuất 15 đối tượng 32 Hz, tệp nguyên bản 700 Hz của S2 và bảng metadata
-docker exec wesad-spark-master python3 /opt/workspace/src/ingestion/extract_wesad_to_bronze.py --hz 32
+# Trích xuất đa tiến trình 15 đối tượng 32 Hz, tệp nguyên bản 700 Hz của S2 và bảng metadata
+docker exec wesad-spark-master python3 /opt/workspace/src/ingestion/extract_wesad_to_bronze.py --hz 32 --workers 4
 
 # Tạo thư mục và đẩy dữ liệu lên HDFS
 docker exec wesad-namenode hdfs dfs -mkdir -p /wesad/bronze/multimodal_32hz /wesad/bronze/raw_700hz_s2 /wesad/bronze/metadata
@@ -116,42 +116,47 @@ docker exec wesad-namenode hdfs fsck /wesad/bronze/raw_700hz_s2 -files -blocks -
 #### Bước 2.4: Chạy thực nghiệm nén bảo toàn bản chất dữ liệu
 
 ```powershell
-# Đo 5 định dạng nén trên bộ 32 Hz và bộ 700 Hz
+# Đo 5 định dạng nén trên bộ 32 Hz và bộ 700 Hz với replication = 2
 docker exec wesad-spark-master /opt/spark/bin/spark-submit `
   --master spark://spark-master:7077 `
-  --driver-memory 2g --executor-memory 1536m `
+  --driver-memory 1g --executor-memory 1g `
   /opt/workspace/src/compression/benchmark_compression.py
 
 # Kiểm chứng sai số RMSE, PRD, Pearson r và sóng ECG 700 Hz
 docker exec wesad-spark-master /opt/spark/bin/spark-submit `
   --master spark://spark-master:7077 `
-  --driver-memory 2g --executor-memory 1536m `
+  --driver-memory 1g --executor-memory 1g `
   /opt/workspace/src/compression/verify_data_fidelity.py
 ```
 
-#### Bước 2.5: Chạy thực nghiệm xử lý song song và kiểm thử chịu lỗi HDFS
+#### Bước 2.5: Chạy thực nghiệm xử lý song song, MapReduce vs Spark và kiểm thử chịu lỗi HDFS
 
 ```powershell
 # Spark Parallel ETL tạo tầng Gold cửa sổ trượt 60 giây và xuất Catalyst Plan
 docker exec wesad-spark-master /opt/spark/bin/spark-submit `
   --master spark://spark-master:7077 `
-  --driver-memory 2g --executor-memory 1536m `
+  --driver-memory 1g --executor-memory 1g `
   /opt/workspace/src/parallel/spark_etl_sliding_window.py
 
-# Chạy 5 thí nghiệm xử lý song song: Pandas vs Spark, Pruning, Caching, Broadcast Join, Shuffle
+# Chạy 5 thí nghiệm xử lý song song: Pandas CSV/Parquet vs Spark 1/2/4C Warm, Pruning, Caching, Broadcast Join, Shuffle
 docker exec wesad-spark-master python3 /opt/workspace/src/parallel/benchmark_scaling.py
+
+# Chạy đối chứng trực tiếp Hadoop MapReduce Streaming và Apache Spark trên 4,255,300 dòng 700 Hz
+.\scripts\run_mr_vs_spark.ps1
 
 # Chạy kịch bản tắt wesad-datanode2 để kiểm thử chịu lỗi replication = 2
 .\scripts\test_fault_tolerance.ps1
 ```
 
-#### Bước 2.6: Chạy kiểm chứng mô hình Spark MLlib
+#### Bước 2.6: Chạy kiểm chứng mô hình Spark MLlib thống nhất
 
 ```powershell
 docker exec wesad-spark-master /opt/spark/bin/spark-submit `
   --master spark://spark-master:7077 `
-  --driver-memory 2g --executor-memory 1536m `
+  --driver-memory 1g --executor-memory 1g `
   /opt/workspace/src/ml/spark_ml_validation.py
+
+docker restart wesad-dashboard
 ```
 
 ---
@@ -168,11 +173,13 @@ docker exec wesad-spark-master /opt/spark/bin/spark-submit `
 | `src/compression/benchmark_compression.py` | So sánh 5 định dạng nén trên HDFS gồm CSV, CSV+Gzip, Parquet+Snappy, Parquet+Zstd và ORC+Zlib. |
 | `src/compression/verify_data_fidelity.py` | Kiểm chứng sai số tái tạo bằng RMSE, PRD, Pearson r, KS-test và đối chứng sóng ECG 700 Hz. |
 | `src/parallel/spark_etl_sliding_window.py` | Chạy ETL song song Silver sang Gold, ghép metadata bằng Broadcast Join và xuất kế hoạch Catalyst. |
-| `src/parallel/benchmark_scaling.py` | Đo hiệu năng Pandas tuần tự so với Spark, Partition Pruning, Caching, Broadcast Join và Shuffle Tuning. |
-| `src/ml/spark_ml_validation.py` | Huấn luyện Random Forest đối chứng CSV gốc với Parquet đã nén và chạy phân cụm K-Means PCA 2D. |
+| `src/parallel/benchmark_scaling.py` | Đo hiệu năng Pandas CSV/Parquet so với Spark 1/2/4C Warm, Partition Pruning, Caching, Broadcast Join và Shuffle Tuning. |
+| `src/parallel/mr_vs_spark_compare.py` | Đối chứng trực tiếp Hadoop MapReduce Streaming và Apache Spark trên 4,255,300 dòng 700 Hz. |
+| `src/ml/spark_ml_validation.py` | Huấn luyện Random Forest đối chứng CSV gốc với Parquet đã nén, K-Means PCA 2D và mô hình Live Demo Spark MLlib. |
 | `src/app/dashboard.py` | Giao diện web 5 phân hệ đọc dữ liệu từ `output/` và truy vấn trực tiếp API của NameNode, Spark Master. |
+| `scripts/run_mr_vs_spark.ps1` | Kịch bản chạy Hadoop Streaming MapReduce kèm Spark đối chứng trên bộ 700 Hz. |
 | `scripts/test_fault_tolerance.ps1` | Kịch bản tự động tắt một DataNode, chạy Spark đọc 7.03 triệu dòng và khởi động lại DataNode. |
-| `scripts/generate_word_report_gd2.py` | Tự động vẽ 6 biểu đồ độ phân giải 200 DPI và xuất tệp báo cáo Word từ số liệu trong `output/`. |
+| `scripts/generate_word_report_gd2.py` | Tự động vẽ 7 biểu đồ độ phân giải 200 DPI và xuất tệp báo cáo Word từ số liệu trong `output/`. |
 | `docs/BaoCao_GD2_BigData_WESAD.docx` | Báo cáo Word hoàn chỉnh giai đoạn 2. |
 
 ---

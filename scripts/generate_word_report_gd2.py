@@ -160,35 +160,36 @@ def generate_figures(comp: dict, fid: dict, pb: dict, ml: dict, disk: dict, ing:
     sh = pd.DataFrame(pb["shuffle_partitions_tuning"])
     best_sh = sh.loc[sh["elapsed_sec"].idxmin()]
     lbl_map = {
-        "Pandas 1 Core (CSV thô)": "Pandas 1 nhân\nCSV thô",
-        "Pandas 1 Core (Parquet+Zstd)": "Pandas 1 nhân\nParquet+Zstd",
-        "Apache Spark (1 Core, Warm)": "Spark 1 nhân\nchạy ấm",
-        "Apache Spark (2 Cores, Warm)": "Spark 2 nhân\nchạy ấm",
-        "Apache Spark (4 Cores, Warm)": "Spark 4 nhân\nchạy ấm",
+        "Pandas 1 Core (CSV thô)": "Pandas\nCSV thô",
+        "Pandas 1 Core (Parquet+Zstd)": "Pandas\nParquet",
+        "Apache Spark (1 Core, Warm)": "Spark 1C\nấm",
+        "Apache Spark (2 Cores, Warm)": "Spark 2C\nấm",
+        "Apache Spark (4 Cores, Warm)": "Spark 4C\nấm",
     }
     labels_sc = [lbl_map.get(r["engine"], r["engine"]) for r in pb["strong_scaling"]]
     vals_sc = [r["elapsed_sec"] for r in pb["strong_scaling"]]
     cols_sc = ["#B91C1C", "#D97706", "#9CA3AF", "#6B7280", "#111111"][: len(vals_sc)]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2))
-    bars = ax1.bar(labels_sc, vals_sc, color=cols_sc, width=0.56)
-    ax1.set_title("Cửa sổ trượt 60 giây trên 2,779,776 dòng: Pandas và Spark", fontweight="bold", pad=10)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.6, 4.3))
+    bars = ax1.bar(labels_sc, vals_sc, color=cols_sc, width=0.52)
+    ax1.set_title("Cửa sổ trượt 60s: Pandas và Spark", fontweight="bold", fontsize=10.5, pad=10)
     ax1.set_ylabel("Thời gian thực thi, đơn vị giây")
     ax1.set_ylim(0, max(vals_sc) * 1.24)
+    ax1.tick_params(axis="x", labelsize=8.8)
     base_p = vals_sc[0]
     for bar, v in zip(bars, vals_sc):
-        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.16, f"{v:.2f} s\nnhanh {base_p/v:.2f}x", ha="center", va="bottom", fontsize=8.0)
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.16, f"{v:.2f} s\n{base_p/v:.2f}x", ha="center", va="bottom", fontsize=8.2)
 
     ax2.plot(sh["shuffle_partitions"], sh["elapsed_sec"], marker="o", color="#111111", lw=2.0, markersize=7)
-    ax2.scatter([best_sh["shuffle_partitions"]], [best_sh["elapsed_sec"]], color="#C2410C", s=90, zorder=5, label=f"Điểm nhanh nhất tại {int(best_sh['shuffle_partitions'])} phân vùng: {best_sh['elapsed_sec']:.3f} s")
+    ax2.scatter([best_sh["shuffle_partitions"]], [best_sh["elapsed_sec"]], color="#C2410C", s=90, zorder=5, label=f"Nhanh nhất tại {int(best_sh['shuffle_partitions'])} phân vùng: {best_sh['elapsed_sec']:.3f} s")
     for x, y in zip(sh["shuffle_partitions"], sh["elapsed_sec"]):
         ax2.annotate(f"{y:.3f} s", (x, y), textcoords="offset points", xytext=(0, 9), ha="center", fontsize=8.6)
-    ax2.set_title("Ảnh hưởng của tham số spark.sql.shuffle.partitions trên 4 nhân", fontweight="bold", pad=10)
+    ax2.set_title("Tinh chỉnh shuffle.partitions trên 4 nhân", fontweight="bold", fontsize=10.5, pad=10)
     ax2.set_xlabel("Số phân vùng shuffle")
     ax2.set_ylabel("Thời gian thực thi, đơn vị giây")
-    ax2.set_ylim(0, sh["elapsed_sec"].max() * 1.28)
+    ax2.set_ylim(0, sh["elapsed_sec"].max() * 1.30)
     ax2.legend(loc="upper right", frameon=False, fontsize=8.4)
-    fig.tight_layout()
+    fig.tight_layout(w_pad=2.8)
     fig.savefig(FIG_DIR / "fig4_parallel_scaling.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -856,7 +857,7 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
 
     add_p(
         doc,
-        "Nhóm chạy kịch bản scripts/test_fault_tolerance.ps1 để kiểm thử trực tiếp khả năng chịu lỗi của Hadoop HDFS khi hệ số nhân bản bằng 2. Toàn bộ tiến trình và kết quả xác minh thực tế được tổng hợp trong Bảng 4.3.",
+        "Nhóm chạy kịch bản scripts/test_fault_tolerance.ps1 để kiểm thử trực tiếp khả năng chịu lỗi của Hadoop HDFS khi hệ số nhân bản bằng 2. Toàn bộ tiến trình và kết quả xác minh thực tế được tổng hợp trong Bảng 4.4.",
         indent=1.0,
     )
     add_styled_table(
