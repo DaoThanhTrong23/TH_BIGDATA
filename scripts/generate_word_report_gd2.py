@@ -1,8 +1,6 @@
 """
-Step 6 - Generate Complete Academic Word Report (GD2) with Real Experimental Data & High-Res Figures
-Output:
-  - docs/figures/fig1_architecture.png .. fig6_ml_validation.png
-  - docs/BaoCao_GD2_BigData_WESAD.docx
+Tạo 6 biểu đồ độ phân giải 200 DPI và Báo cáo Word GĐ2 hoàn toàn từ số liệu thực nghiệm thật
+trong thư mục output/ và thư mục WESAD/.
 """
 
 from __future__ import annotations
@@ -20,12 +18,13 @@ import pandas as pd
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement, parse_xml
-from docx.oxml.ns import nsdecls, qn
-from docx.shared import Cm, Inches, Pt, RGBColor
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
+from docx.shared import Cm, Pt, RGBColor
 
 
 BASE_DIR = Path(r"D:\ThucHanhBigData\DOAN\GD2")
+WESAD_DIR = BASE_DIR / "WESAD"
 OUT_DIR = BASE_DIR / "output"
 DOC_DIR = BASE_DIR / "docs"
 FIG_DIR = DOC_DIR / "figures"
@@ -36,8 +35,20 @@ def load_json(name: str) -> dict:
     return json.loads((OUT_DIR / name).read_text(encoding="utf-8"))
 
 
+def measure_real_wesad_disk() -> dict:
+    """Đo trực tiếp dung lượng thực tế của thư mục WESAD trên ổ đĩa."""
+    total_bytes = sum(f.stat().st_size for f in WESAD_DIR.rglob("*") if f.is_file())
+    pkl_files = sorted(WESAD_DIR.glob("S*/S*.pkl"))
+    pkl_bytes = sum(f.stat().st_size for f in pkl_files)
+    return {
+        "subject_count": len(pkl_files),
+        "total_gb": round(total_bytes / (1024 ** 3), 2),
+        "pkl_gb": round(pkl_bytes / (1024 ** 3), 2),
+    }
+
+
 # ============================================================
-# 1. GENERATE 6 HIGH-RES PUBLICATION FIGURES FROM REAL DATA
+# 1. TẠO 6 BIỂU ĐỒ TỪ SỐ LIỆU THỰC NGHIỆM THẬT
 # ============================================================
 def setup_mpl():
     plt.rcParams.update({
@@ -55,109 +66,128 @@ def setup_mpl():
     })
 
 
-def generate_figures(comp: dict, fid: dict, pb: dict, ml: dict):
+def generate_figures(comp: dict, fid: dict, pb: dict, ml: dict, disk: dict, ing: dict):
     setup_mpl()
 
-    # --- FIG 1: SYSTEM ARCHITECTURE & DATA FLOW ---
+    total_rows = ing["multimodal_total_rows"] + ing["raw_700hz_export"]["rows"]
+    total_csv_mb = round(ing["multimodal_total_csv_mb"] + ing["raw_700hz_export"]["size_mb"], 2)
+    best700 = max(comp["dataset_700hz"], key=lambda r: r["compression_ratio"])
+    r0_ml, r1_ml = ml["downstream_fidelity_comparison"]
+    ml_speedup = r0_ml["elapsed_sec"] / max(r1_ml["elapsed_sec"], 0.01)
+
+    # --- HÌNH 1: KIẾN TRÚC HỆ THỐNG ---
     fig, ax = plt.subplots(figsize=(11, 4.4))
     ax.set_xlim(0, 11)
     ax.set_ylim(0, 4.4)
     ax.axis("off")
 
     boxes = [
-        (0.25, 1.35, 1.85, 1.9, "#F5F5F5", "#222222", "1. DỮ LIỆU THÔ\nWESAD (16.43 GB)", "15 đối tượng (S2..S17)\n700 Hz Chest + 4-64 Hz Wrist\nTrích xuất: 7.03M dòng CSV"),
-        (2.45, 1.35, 1.95, 1.9, "#FFFFFF", "#222222", "2. HADOOP HDFS\n(Tầng Bronze)", "1 NameNode + 2 DataNodes\nBlock 64 MB | Replication = 2\n712.4 MB CSV (6 blocks 700Hz)"),
-        (4.75, 1.35, 1.95, 1.9, "#FFFFFF", "#15803D", "3. NÉN BẢO TOÀN\n(Tầng Silver)", "Parquet + Zstd / Snappy / ORC\nRLE + Dictionary + Delta\nGiảm 84.7% | RMSE = 0.0"),
-        (7.05, 1.35, 1.95, 1.9, "#FFFFFF", "#C2410C", "4. APACHE SPARK\n(Xử lý Song song)", "1 Master + 2 Workers (4 Cores)\nSliding Window 60s/10s\nPruning · Cache · Broadcast"),
-        (9.35, 1.35, 1.45, 1.9, "#F5F5F5", "#222222", "5. KIỂM CHỨNG\n& WEB APP", "Spark MLlib RF/KMeans\nΔF1 = 0.0046 (5.45x)\nWeb UI :8501"),
+        (0.25, 1.35, 1.85, 1.9, "#F5F5F5", "#222222",
+         f"1. Dữ liệu thô\nWESAD {disk['total_gb']} GB",
+         f"{disk['subject_count']} đối tượng S2 đến S17\nNgực 700 Hz, cổ tay 4 đến 64 Hz\nTrích xuất {total_rows:,} dòng"),
+        (2.45, 1.35, 1.95, 1.9, "#FFFFFF", "#222222",
+         "2. Hadoop HDFS\nTầng Bronze",
+         f"1 NameNode và 2 DataNode\nBlock 64 MB, replication = 2\n{total_csv_mb} MB CSV trên HDFS"),
+        (4.75, 1.35, 1.95, 1.9, "#FFFFFF", "#15803D",
+         "3. Nén bảo toàn\nTầng Silver",
+         f"Parquet, ORC, Snappy, Zstd\nRLE, Dictionary, Delta\nGiảm {best700['space_saving_pct']:.1f}%, RMSE = 0.0"),
+        (7.05, 1.35, 1.95, 1.9, "#FFFFFF", "#C2410C",
+         "4. Apache Spark\nXử lý song song",
+         "1 Master và 2 Worker, 4 core\nCửa sổ trượt 60 giây, bước 10 giây\nPruning, Cache, Broadcast"),
+        (9.35, 1.35, 1.45, 1.9, "#F5F5F5", "#222222",
+         "5. Kiểm chứng\nvà giao diện Web",
+         f"Spark MLlib RF, K-Means\nNhanh hơn {ml_speedup:.2f} lần\nWeb cổng 8501"),
     ]
     for x, y, w, h, fc, ec, title, desc in boxes:
         rect = mpatches.FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.06,rounding_size=0.12", facecolor=fc, edgecolor=ec, linewidth=1.6)
         ax.add_patch(rect)
-        ax.text(x + w / 2, y + h - 0.38, title, ha="center", va="center", fontsize=8.8, fontweight="bold", color="#111111")
-        ax.text(x + w / 2, y + 0.62, desc, ha="center", va="center", fontsize=7.6, color="#444444", linespacing=1.45)
+        ax.text(x + w / 2, y + h - 0.38, title, ha="center", va="center", fontsize=8.6, fontweight="bold", color="#111111")
+        ax.text(x + w / 2, y + 0.62, desc, ha="center", va="center", fontsize=7.5, color="#444444", linespacing=1.45)
 
     for x_arr in [2.15, 4.45, 6.75, 9.05]:
         ax.annotate("", xy=(x_arr + 0.25, 2.3), xytext=(x_arr, 2.3), arrowprops=dict(arrowstyle="->", lw=1.8, color="#333333"))
 
-    ax.text(5.5, 3.85, "KIẾN TRÚC HỆ THỐNG BIG DATA MEDALLION — HADOOP HDFS & APACHE SPARK (WESAD GĐ2)", ha="center", va="center", fontsize=11.5, fontweight="bold", color="#111111")
-    ax.text(5.5, 0.55, "Mạng cụm Docker (bigdata-net): NameNode (:9870) · DataNode1/2 (:9864/9865) · Spark Master (:8080) · Workers 1/2 (:8081/8082) · Web Dashboard (:8501)", ha="center", va="center", fontsize=8.3, color="#555555")
+    ax.text(5.5, 3.85, "Kiến trúc hệ thống Big Data Medallion với Hadoop HDFS và Apache Spark", ha="center", va="center", fontsize=11.5, fontweight="bold", color="#111111")
+    ax.text(5.5, 0.55, "Mạng cụm Docker bigdata-net: NameNode cổng 9870 · DataNode 1 và 2 cổng 9864, 9865 · Spark Master cổng 8080 · Web cổng 8501", ha="center", va="center", fontsize=8.3, color="#555555")
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig1_architecture.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
-    # --- FIG 2: COMPRESSION 700HZ (SIZE + READ TIME & PARTITIONS) ---
+    # --- HÌNH 2: NÉN TRÊN BỘ 700 HZ ---
     df7 = pd.DataFrame(comp["dataset_700hz"])
-    short_l = ["CSV 700Hz\nthô", "CSV + Gzip\n(1 part)", "Parquet +\nSnappy", "Parquet +\nZstd (F64)", "Parquet +\nZstd (Opt)"]
+    short_l = ["CSV 700 Hz\nthô", "CSV + Gzip\n1 phân vùng", "Parquet +\nSnappy", "Parquet +\nZstd F64", "Parquet +\nZstd tối ưu"]
     colors = ["#9CA3AF", "#B91C1C", "#6B7280", "#111111", "#374151"]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2))
     b1 = ax1.bar(short_l, df7["logical_mb"], color=colors, width=0.58)
-    ax1.set_title("Dung lượng HDFS (MB) — Raw 700 Hz (4.25M dòng)", fontweight="bold", pad=10)
-    ax1.set_ylabel("Dung lượng (MB)")
-    ax1.set_ylim(0, df7["logical_mb"].max() * 1.22)
+    ax1.set_title("Dung lượng lưu trữ trên HDFS — Bộ 700 Hz", fontweight="bold", pad=10)
+    ax1.set_ylabel("Dung lượng, đơn vị MB")
+    ax1.set_ylim(0, df7["logical_mb"].max() * 1.24)
     for bar, mb, sv in zip(b1, df7["logical_mb"], df7["space_saving_pct"]):
-        ax1.text(bar.get_x() + bar.get_width() / 2, mb + 7, f"{mb:.1f} MB\n(-{sv:.1f}%)", ha="center", va="bottom", fontsize=8.2)
+        ax1.text(bar.get_x() + bar.get_width() / 2, mb + 7, f"{mb:.2f} MB\ngiảm {sv:.1f}%", ha="center", va="bottom", fontsize=8.0)
 
     b2 = ax2.bar(short_l, df7["read_agg_sec"], color=colors, width=0.58)
-    ax2.set_title("Thời gian đọc + Tổng hợp Spark (s) & Số Partitions", fontweight="bold", pad=10)
-    ax2.set_ylabel("Thời gian (giây)")
+    ax2.set_title("Thời gian đọc và tổng hợp trên Spark — Bộ 700 Hz", fontweight="bold", pad=10)
+    ax2.set_ylabel("Thời gian, đơn vị giây")
     ax2.set_ylim(0, df7["read_agg_sec"].max() * 1.24)
     for bar, sec, pt in zip(b2, df7["read_agg_sec"], df7["input_partitions"]):
-        ax2.text(bar.get_x() + bar.get_width() / 2, sec + 0.14, f"{sec:.2f}s\n({pt} parts)", ha="center", va="bottom", fontsize=8.2)
+        ax2.text(bar.get_x() + bar.get_width() / 2, sec + 0.14, f"{sec:.2f} s\n{pt} phân vùng", ha="center", va="bottom", fontsize=8.0)
 
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig2_compression_700hz.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
-    # --- FIG 3: ECG 700 HZ MORPHOLOGY CONTRAST ---
+    # --- HÌNH 3: ĐỐI CHỨNG SÓNG ECG 700 HZ ---
     wave = pd.read_parquet(OUT_DIR / "waveform_compare_s2.parquet")
     sub = wave[(wave["time_sec"] >= 1.0) & (wave["time_sec"] <= 4.0)]
+    ecg_z = fid["ecg_700hz_morphology_contrast"]["parquet_zstd_700hz_f64"]
+    ecg_4 = fid["ecg_700hz_morphology_contrast"]["lossy_downsample_4hz_mean"]
+
     fig, ax = plt.subplots(figsize=(10.5, 4.0))
-    ax.fill_between(sub["time_sec"], sub["ecg_raw_700hz"], sub["ecg_lossy_4hz_mean"], color="#B91C1C", alpha=0.10, label="Phần thông tin sóng bị mất do Downsample 4 Hz")
-    ax.plot(sub["time_sec"], sub["ecg_raw_700hz"], color="#111111", lw=1.6, label="ECG Gốc 700 Hz (CSV 374.2 MB)")
-    ax.plot(sub["time_sec"], sub["ecg_parquet_zstd_opt_700hz"], color="#15803D", lw=1.3, ls=":", label="Parquet + Zstd 700 Hz (57.4 MB | PRD = 0.0%, r = 1.000)")
-    ax.plot(sub["time_sec"], sub["ecg_lossy_4hz_mean"], color="#B91C1C", lw=1.5, label="Downsample thô 4 Hz mean (PRD = 93.2%, mất 79.3% đỉnh R-peak)")
-    ax.set_title("Đối chứng Hình thái Sóng ECG 700 Hz (Đối tượng S2 — Trạng thái Stress)", fontweight="bold", pad=10)
-    ax.set_xlabel("Thời gian (giây)")
-    ax.set_ylabel("Biên độ ECG (mV)")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, frameon=False, fontsize=8.8)
+    ax.fill_between(sub["time_sec"], sub["ecg_raw_700hz"], sub["ecg_lossy_4hz_mean"], color="#B91C1C", alpha=0.10, label="Phần thông tin sóng bị mất khi giảm tần số 4 Hz")
+    ax.plot(sub["time_sec"], sub["ecg_raw_700hz"], color="#111111", lw=1.6, label=f"ECG gốc 700 Hz, CSV {df7.iloc[0]['logical_mb']:.2f} MB")
+    ax.plot(sub["time_sec"], sub["ecg_parquet_zstd_opt_700hz"], color="#15803D", lw=1.3, ls=":", label=f"Parquet + Zstd 700 Hz, PRD = {ecg_z['prd_pct']:.1f}%, r = {ecg_z['pearson_r']:.4f}")
+    ax.plot(sub["time_sec"], sub["ecg_lossy_4hz_mean"], color="#B91C1C", lw=1.5, label=f"Giảm tần số thô 4 Hz, PRD = {ecg_4['prd_pct']:.2f}%, giữ {ecg_4['peak_to_peak_retention_pct']:.2f}% đỉnh")
+    ax.set_title("Đối chứng hình thái sóng ECG 700 Hz của đối tượng S2 ở trạng thái căng thẳng", fontweight="bold", pad=10)
+    ax.set_xlabel("Thời gian, đơn vị giây")
+    ax.set_ylabel("Biên độ ECG, đơn vị mV")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, frameon=False, fontsize=8.6)
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig3_ecg_fidelity.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
-    # --- FIG 4: PARALLEL SCALING & SHUFFLE U-CURVE ---
+    # --- HÌNH 4: XỬ LÝ SONG SONG & SHUFFLE PARTITIONS ---
     sh = pd.DataFrame(pb["shuffle_partitions_tuning"])
     best_sh = sh.loc[sh["elapsed_sec"].idxmin()]
-    labels_sc = ["Pandas\n(1C tuần tự)", "Spark 1C\n(Cold)", "Spark 2C\n(Cold)", "Spark 4C\n(Cold)", "Spark 4C\n(Warm 16p)"]
+    labels_sc = ["Pandas\n1 nhân tuần tự", "Spark 1 nhân\nchạy nguội", "Spark 2 nhân\nchạy nguội", "Spark 4 nhân\nchạy nguội", f"Spark 4 nhân\nấm, {int(best_sh['shuffle_partitions'])} phân vùng"]
     vals_sc = [r["elapsed_sec"] for r in pb["strong_scaling"]] + [float(best_sh["elapsed_sec"])]
     cols_sc = ["#B91C1C", "#9CA3AF", "#9CA3AF", "#6B7280", "#111111"]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.1))
     bars = ax1.bar(labels_sc, vals_sc, color=cols_sc, width=0.56)
-    ax1.set_title("Sliding Window 60s/10s (2.78M dòng): Pandas vs Spark", fontweight="bold", pad=10)
-    ax1.set_ylabel("Thời gian thực thi (giây)")
-    ax1.set_ylim(0, max(vals_sc) * 1.22)
+    ax1.set_title("Cửa sổ trượt 60 giây trên 2,779,776 dòng: Pandas và Spark", fontweight="bold", pad=10)
+    ax1.set_ylabel("Thời gian thực thi, đơn vị giây")
+    ax1.set_ylim(0, max(vals_sc) * 1.24)
     base_p = vals_sc[0]
     for bar, v in zip(bars, vals_sc):
-        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.2, f"{v:.2f}s\n({base_p/v:.1f}x)", ha="center", va="bottom", fontsize=8.4)
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.2, f"{v:.2f} s\nnhanh {base_p/v:.1f}x", ha="center", va="bottom", fontsize=8.2)
 
     ax2.plot(sh["shuffle_partitions"], sh["elapsed_sec"], marker="o", color="#111111", lw=2.0, markersize=7)
-    ax2.scatter([best_sh["shuffle_partitions"]], [best_sh["elapsed_sec"]], color="#C2410C", s=90, zorder=5, label=f"Điểm tối ưu ({int(best_sh['shuffle_partitions'])} parts = {best_sh['elapsed_sec']:.3f}s)")
+    ax2.scatter([best_sh["shuffle_partitions"]], [best_sh["elapsed_sec"]], color="#C2410C", s=90, zorder=5, label=f"Điểm tối ưu tại {int(best_sh['shuffle_partitions'])} phân vùng: {best_sh['elapsed_sec']:.3f} s")
     for x, y in zip(sh["shuffle_partitions"], sh["elapsed_sec"]):
-        ax2.annotate(f"{y:.3f}s", (x, y), textcoords="offset points", xytext=(0, 9), ha="center", fontsize=8.8)
-    ax2.set_title("Đường cong chữ U — Tinh chỉnh shuffle.partitions (4 Cores)", fontweight="bold", pad=10)
-    ax2.set_xlabel("spark.sql.shuffle.partitions")
-    ax2.set_ylabel("Thời gian thực thi (giây)")
+        ax2.annotate(f"{y:.3f} s", (x, y), textcoords="offset points", xytext=(0, 9), ha="center", fontsize=8.6)
+    ax2.set_title("Ảnh hưởng của tham số spark.sql.shuffle.partitions trên 4 nhân", fontweight="bold", pad=10)
+    ax2.set_xlabel("Số phân vùng shuffle")
+    ax2.set_ylabel("Thời gian thực thi, đơn vị giây")
     ax2.set_ylim(0, sh["elapsed_sec"].max() * 1.25)
-    ax2.legend(loc="upper right", frameon=False, fontsize=8.5)
+    ax2.legend(loc="upper right", frameon=False, fontsize=8.4)
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig4_parallel_scaling.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
-    # --- FIG 5: 3 SPARK OPTIMIZATION SPEEDUPS ---
+    # --- HÌNH 5: 3 KỸ THUẬT TỐI ƯU SPARK ---
     pp, cc, jn = pb["partition_pruning"], pb["caching"], pb["join_optimization"]
-    cats = ["Partition Pruning\n(Lọc 1/15 đối tượng S2)", "In-Memory Caching\n(4 truy vấn lặp)", "BroadcastHashJoin\n(Ghép Metadata 15 người)"]
+    cats = ["Partition Pruning\nlọc riêng đối tượng S2", "In-Memory Caching\n4 truy vấn tổng hợp lặp", "BroadcastHashJoin\nghép bảng 15 đối tượng"]
     before = [pp["unpartitioned_sec"], cc["no_cache_4queries_sec"], jn["sort_merge_shuffle_sec"]]
     after = [pp["partitioned_sec"], cc["cached_warm_4queries_sec"], jn["broadcast_hash_sec"]]
     sps = [pp["speedup_x"], cc["warm_speedup_x"], jn["speedup_x"]]
@@ -166,65 +196,63 @@ def generate_figures(comp: dict, fid: dict, pb: dict, ml: dict):
     w = 0.34
     fig, ax = plt.subplots(figsize=(9.5, 4.0))
     b_bef = ax.bar(x - w / 2, before, width=w, color="#CBD5E1", label="Chưa tối ưu")
-    b_aft = ax.bar(x + w / 2, after, width=w, color="#111111", label="Đã tối ưu Spark")
+    b_aft = ax.bar(x + w / 2, after, width=w, color="#111111", label="Đã tối ưu trên Spark")
     ax.set_xticks(x)
     ax.set_xticklabels(cats)
-    ax.set_ylabel("Thời gian thực thi (giây)")
-    ax.set_title("Hiệu quả 3 Kỹ thuật Tối ưu Song song trong Apache Spark", fontweight="bold", pad=10)
-    ax.set_ylim(0, max(before) * 1.24)
+    ax.set_ylabel("Thời gian thực thi, đơn vị giây")
+    ax.set_title("Hiệu quả ba kỹ thuật tối ưu thực thi song song trên Apache Spark", fontweight="bold", pad=10)
+    ax.set_ylim(0, max(before) * 1.25)
     for bar, v in zip(b_bef, before):
-        ax.text(bar.get_x() + bar.get_width() / 2, v + 0.08, f"{v:.2f}s", ha="center", va="bottom", fontsize=8.6)
+        ax.text(bar.get_x() + bar.get_width() / 2, v + 0.08, f"{v:.3f} s", ha="center", va="bottom", fontsize=8.4)
     for bar, v, sp in zip(b_aft, after, sps):
-        ax.text(bar.get_x() + bar.get_width() / 2, v + 0.08, f"{v:.2f}s\n({sp}x)", ha="center", va="bottom", fontsize=8.6, fontweight="bold")
+        ax.text(bar.get_x() + bar.get_width() / 2, v + 0.08, f"{v:.3f} s\nnhanh {sp:.2f}x", ha="center", va="bottom", fontsize=8.4, fontweight="bold")
     ax.legend(loc="upper right", frameon=False)
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig5_spark_optimizations.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
-    # --- FIG 6: DOWNSTREAM ML VALIDATION & FEATURE IMPORTANCE ---
-    r0, r1 = ml["downstream_fidelity_comparison"]
+    # --- HÌNH 6: KIỂM CHỨNG DOWNSTREAM ML ---
     fi = pd.DataFrame(ml["feature_importance"][:8])
-
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.0))
-    metrics_l = ["Accuracy (%)", "F1-Score (%)", "ROC-AUC (%)"]
-    v_csv = [r0["accuracy"] * 100, r0["f1_score"] * 100, r0["roc_auc"] * 100]
-    v_par = [r1["accuracy"] * 100, r1["f1_score"] * 100, r1["roc_auc"] * 100]
+    metrics_l = ["Accuracy", "F1-Score", "ROC-AUC"]
+    v_csv = [r0_ml["accuracy"] * 100, r0_ml["f1_score"] * 100, r0_ml["roc_auc"] * 100]
+    v_par = [r1_ml["accuracy"] * 100, r1_ml["f1_score"] * 100, r1_ml["roc_auc"] * 100]
     xm = np.arange(3)
-    b1 = ax1.bar(xm - 0.18, v_csv, width=0.35, color="#CBD5E1", label=f"CSV thô ({r0['elapsed_sec']}s)")
-    b2 = ax1.bar(xm + 0.18, v_par, width=0.35, color="#111111", label=f"Parquet+Zstd ({r1['elapsed_sec']}s — 5.45x)")
+    b1 = ax1.bar(xm - 0.18, v_csv, width=0.35, color="#CBD5E1", label=f"CSV thô, mất {r0_ml['elapsed_sec']:.2f} s")
+    b2 = ax1.bar(xm + 0.18, v_par, width=0.35, color="#111111", label=f"Parquet + Zstd, mất {r1_ml['elapsed_sec']:.2f} s")
     ax1.set_xticks(xm)
     ax1.set_xticklabels(metrics_l)
     ax1.set_ylim(0, 112)
-    ax1.set_ylabel("Điểm số (%)")
-    ax1.set_title("Đối chứng Chất lượng ML: Trước nén vs Sau nén", fontweight="bold", pad=10)
+    ax1.set_ylabel("Giá trị đo, đơn vị %")
+    ax1.set_title("Đối chứng độ chính xác mô hình trước và sau khi nén", fontweight="bold", pad=10)
     for bar, v in zip(b1, v_csv):
-        ax1.text(bar.get_x() + bar.get_width() / 2, v + 1.5, f"{v:.1f}%", ha="center", fontsize=8.2)
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 1.5, f"{v:.2f}%", ha="center", fontsize=8.2)
     for bar, v in zip(b2, v_par):
-        ax1.text(bar.get_x() + bar.get_width() / 2, v + 1.5, f"{v:.1f}%", ha="center", fontsize=8.2, fontweight="bold")
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 1.5, f"{v:.2f}%", ha="center", fontsize=8.2, fontweight="bold")
     ax1.legend(loc="lower center", bbox_to_anchor=(0.5, -0.22), ncol=2, frameon=False, fontsize=8.4)
 
     ax2.barh(fi["feature"][::-1], fi["importance"][::-1] * 100, color="#111111", height=0.62)
-    ax2.set_title("Top 8 Đặc trưng Cổ tay Quan trọng nhất (Spark RF)", fontweight="bold", pad=10)
-    ax2.set_xlabel("Độ quan trọng (%)")
+    ax2.set_title("Tám đặc trưng cảm biến cổ tay quan trọng nhất", fontweight="bold", pad=10)
+    ax2.set_xlabel("Độ quan trọng, đơn vị %")
     ax2.set_xlim(0, fi["importance"].max() * 125)
     for idx, val in enumerate(fi["importance"][::-1] * 100):
-        ax2.text(val + 0.4, idx, f"{val:.1f}%", va="center", fontsize=8.4)
+        ax2.text(val + 0.4, idx, f"{val:.2f}%", va="center", fontsize=8.4)
 
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig6_ml_validation.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
-    print("[OK] Generated 6 high-resolution figures in", FIG_DIR)
+    print("[OK] Đã tạo lại 6 biểu đồ độ phân giải 200 DPI tại", FIG_DIR)
 
 
 # ============================================================
-# 2. BUILD ACADEMIC WORD REPORT (.DOCX)
+# 2. TẠO BÁO CÁO WORD CHUẨN HÀNH VĂN HỌC THUẬT TIẾNG VIỆT
 # ============================================================
 def set_cell_shading(cell, fill_hex: str):
     tcPr = cell._tc.get_or_add_tcPr()
     tcPr.append(parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>'))
 
 
-def set_table_borders(table, color="CCCCCC"):
+def set_table_borders(table, color="BDBDBD"):
     tblPr = table._tbl.tblPr
     borders = parse_xml(
         f'<w:tblBorders {nsdecls("w")}>'
@@ -244,7 +272,6 @@ def add_styled_table(doc: Document, headers: list[str], rows: list[list[str]], c
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     set_table_borders(table, "BDBDBD")
 
-    # Header row
     hdr_cells = table.rows[0].cells
     for i, text in enumerate(headers):
         hdr_cells[i].text = ""
@@ -258,7 +285,6 @@ def add_styled_table(doc: Document, headers: list[str], rows: list[list[str]], c
         set_cell_shading(hdr_cells[i], "1F2937")
         hdr_cells[i].vertical_alignment = WD_ALIGN_VERTICAL.CENTER
 
-    # Data rows
     for r_idx, row_vals in enumerate(rows):
         cells = table.rows[r_idx + 1].cells
         bg = "F9FAFB" if r_idx % 2 == 1 else "FFFFFF"
@@ -340,8 +366,7 @@ def add_figure(doc: Document, img_path: Path, caption: str, width_cm: float = 15
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Pt(6)
     p.paragraph_format.space_after = Pt(3)
-    run = p.add_run()
-    run.add_picture(str(img_path), width=Cm(width_cm))
+    p.add_run().add_picture(str(img_path), width=Cm(width_cm))
 
     pc = doc.add_paragraph()
     pc.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -364,14 +389,22 @@ def add_code_block(doc: Document, code_text: str):
     p.paragraph_format.space_after = Pt(4)
     run = p.add_run(code_text.strip())
     run.font.name = "Consolas"
-    run.font.size = Pt(9.2)
+    run.font.size = Pt(9.0)
     doc.add_paragraph()
 
 
-def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing: dict):
+def extract_real_explain_excerpt() -> str:
+    """Trích xuất nguyên văn đoạn Physical Plan thực tế từ output/spark_explain_plans.txt."""
+    lines = (OUT_DIR / "spark_explain_plans.txt").read_text(encoding="utf-8").splitlines()
+    plan1 = "\n".join(lines[10:18])
+    plan2_idx = next(i for i, l in enumerate(lines) if "BroadcastHashJoin LeftOuter BuildRight" in l)
+    plan2 = "\n".join(lines[plan2_idx - 2 : plan2_idx + 5])
+    return f"{plan1}\n\n{plan2}"
+
+
+def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing: dict, disk: dict):
     doc = Document()
 
-    # Page setup: A4, standard Vietnam academic margins
     for sec in doc.sections:
         sec.page_width = Cm(21.0)
         sec.page_height = Cm(29.7)
@@ -380,10 +413,45 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
         sec.left_margin = Cm(3.0)
         sec.right_margin = Cm(2.0)
 
-    # Normal style font
     normal = doc.styles["Normal"]
     normal.font.name = "Times New Roman"
     normal.font.size = Pt(13)
+
+    # Trích trước các biến số liệu thực tế từ file output
+    n32 = ing["multimodal_total_rows"]
+    mb32 = ing["multimodal_total_csv_mb"]
+    n700 = ing["raw_700hz_export"]["rows"]
+    mb700 = ing["raw_700hz_export"]["size_mb"]
+    total_rows = n32 + n700
+    total_csv_mb = round(mb32 + mb700, 2)
+
+    d700 = {r["name"]: r for r in comp["dataset_700hz"]}
+    d32 = {r["name"]: r for r in comp["dataset_32hz"]}
+    r700_csv = comp["dataset_700hz"][0]
+    r700_gzip = comp["dataset_700hz"][1]
+    r700_snappy = comp["dataset_700hz"][2]
+    r700_zstd = comp["dataset_700hz"][3]
+    r700_opt = comp["dataset_700hz"][4]
+
+    r32_csv = comp["dataset_32hz"][0]
+    r32_zstd = comp["dataset_32hz"][3]
+    r32_opt = comp["dataset_32hz"][5]
+
+    ecg_c = fid["ecg_700hz_morphology_contrast"]
+    ecg_z = ecg_c["parquet_zstd_700hz_f64"]
+    ecg_32 = ecg_c["lossy_downsample_32hz_mean"]
+    ecg_4 = ecg_c["lossy_downsample_4hz_mean"]
+
+    pp, cc, jn = pb["partition_pruning"], pb["caching"], pb["join_optimization"]
+    sh_list = pb["shuffle_partitions_tuning"]
+    best_sh = min(sh_list, key=lambda x: x["elapsed_sec"])
+    t_pandas = pb["strong_scaling"][0]["elapsed_sec"]
+    t_sp1 = pb["strong_scaling"][1]["elapsed_sec"]
+    t_sp4_cold = pb["strong_scaling"][3]["elapsed_sec"]
+    warm_sp = t_pandas / best_sh["elapsed_sec"]
+
+    r0_ml, r1_ml = ml["downstream_fidelity_comparison"]
+    ml_speedup = r0_ml["elapsed_sec"] / max(r1_ml["elapsed_sec"], 0.01)
 
     # ==========================================================
     # TRANG BÌA
@@ -403,20 +471,20 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
     center_line("TRƯỜNG ĐẠI HỌC CÔNG THƯƠNG TP. HỒ CHÍ MINH", 14, bold=True, after=2)
     center_line("KHOA CÔNG NGHỆ THÔNG TIN", 13, bold=True, after=28)
     center_line("BÁO CÁO ĐỒ ÁN MÔN HỌC — GIAI ĐOẠN 2", 16, bold=True, after=6)
-    center_line("HỌC PHẦN: NHẬP MÔN / THỰC HÀNH DỮ LIỆU LỚN (BIG DATA)", 13.5, bold=True, after=24)
+    center_line("HỌC PHẦN: THỰC HÀNH DỮ LIỆU LỚN", 13.5, bold=True, after=24)
 
-    center_line("CHỦ ĐỀ 3:", 14, bold=True, after=6)
-    center_line("XÂY DỰNG HỆ THỐNG NÉN BẢO TOÀN BẢN CHẤT DỮ LIỆU", 16, bold=True, after=4)
-    center_line("VÀ XỬ LÝ SONG SONG DỮ LIỆU CẢM BIẾN SỨC KHỎE (WESAD)", 16, bold=True, after=4)
+    center_line("CHỦ ĐỀ 3", 14, bold=True, after=6)
+    center_line("XÂY DỰNG HỆ THỐNG NÉN BẢO TOÀN BẢN CHẤT DỮ LIỆU", 15.5, bold=True, after=4)
+    center_line("VÀ XỬ LÝ SONG SONG DỮ LIỆU CẢM BIẾN SỨC KHỎE WESAD", 15.5, bold=True, after=4)
     center_line("BẰNG APACHE HADOOP HDFS VÀ APACHE SPARK", 15, bold=True, after=32)
 
     add_styled_table(
         doc,
         ["STT", "Họ và tên sinh viên", "Mã số sinh viên", "Vai trò chính trong đồ án"],
         [
-            ["1", "Đào Thanh Trọng", "2001230991", "Hạ tầng Hadoop/Spark, Kỹ thuật nén & Kiểm thử chịu lỗi HDFS"],
-            ["2", "Lê Cường Quốc", "2001230739", "Xử lý song song Apache Spark, Benchmark Scaling & MLlib"],
-            ["3", "Võ Nguyễn Khánh Quỳnh", "2001230750", "Trực quan hóa Web Dashboard, Tổng hợp Báo cáo & Slide Demo"],
+            ["1", "Đào Thanh Trọng", "2001230991", "Hạ tầng Hadoop và Spark, kỹ thuật nén bảo toàn và kiểm thử chịu lỗi HDFS"],
+            ["2", "Lê Cường Quốc", "2001230739", "Xử lý song song trên Apache Spark, đo hiệu năng mở rộng và kiểm chứng MLlib"],
+            ["3", "Võ Nguyễn Khánh Quỳnh", "2001230750", "Xây dựng giao diện web trực quan hóa, tổng hợp báo cáo Word và slide trình bày"],
         ],
         col_widths=[1.4, 5.0, 3.2, 6.4],
     )
@@ -427,197 +495,211 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
     doc.add_page_break()
 
     # ==========================================================
-    # CHƯƠNG 1: TỔNG QUAN ĐỀ TÀI & ĐỊNH HƯỚNG TRỌNG TÂM BIG DATA
+    # CHƯƠNG 1
     # ==========================================================
-    add_heading(doc, "CHƯƠNG 1. TỔNG QUAN ĐỀ TÀI VÀ ĐỊNH HƯỚNG BIG DATA", level=1)
+    add_heading(doc, "CHƯƠNG 1. TỔNG QUAN ĐỀ TÀI VÀ ĐỊNH HƯỚNG THỰC HIỆN", level=1)
 
-    add_heading(doc, "1.1. Đặt vấn đề và bối cảnh dữ liệu cảm biến sức khỏe", level=2)
+    add_heading(doc, "1.1. Đặt vấn đề và mục tiêu giai đoạn 2", level=2)
     add_p(
         doc,
-        "Các thiết bị đeo thông minh (như đồng hồ Empatica E4, dây đeo ngực RespiBAN) ghi nhận liên tục nhiều kênh tín hiệu sinh lý ở tần số cao từ 4 Hz đến 700 Hz (điện tâm đồ ECG, điện da EDA, mạch máu BVP, điện cơ EMG, hô hấp, nhiệt độ da và gia tốc 3 trục). Khi mở rộng lên nhiều người dùng trong thời gian dài, dữ liệu cảm biến nhanh chóng đạt quy mô hàng chục đến hàng trăm triệu bản ghi, vượt quá khả năng lưu trữ đơn máy và xử lý tuần tự bằng các công cụ truyền thống như Pandas.",
+        "Các thiết bị đeo theo dõi sức khỏe như đồng hồ Empatica E4 và dây đeo ngực RespiBAN ghi nhận liên tục nhiều kênh tín hiệu sinh lý ở tần số từ 4 Hz đến 700 Hz. Tập tín hiệu này bao gồm điện tâm đồ ECG, độ dẫn điện da EDA, mạch máu BVP, điện cơ EMG, hô hấp, nhiệt độ da và gia tốc ba trục. Khi thu thập trên nhiều người dùng trong thời gian dài, khối lượng dữ liệu nhanh chóng đạt hàng chục triệu bản ghi và vượt quá khả năng lưu trữ đơn máy cũng như xử lý tuần tự của Pandas.",
         indent=1.0,
     )
     add_p(
         doc,
-        "Tiếp thu góp ý chuyên môn của giảng viên sau Giai đoạn 1, đồ án Giai đoạn 2 chuyển trọng tâm cốt lõi sang hai bài toán kỹ thuật đặc trưng của học phần Dữ liệu lớn (Big Data) thay vì dàn trải vào huấn luyện học máy:",
+        "Tiếp thu góp ý của giảng viên sau báo cáo giai đoạn 1, nhóm chuyển trọng tâm đồ án sang hai trụ cột kỹ thuật cốt lõi của học phần Dữ liệu lớn thay vì tập trung nhiều vào huấn luyện học máy:",
         indent=1.0,
     )
     add_bullet(
         doc,
-        "Trọng tâm 1 — Kỹ thuật nén nhưng không làm mất bản chất dữ liệu: ",
-        "Giải quyết bài toán phình to dung lượng của chuỗi thời gian cảm biến 700 Hz bằng các định dạng lưu trữ hướng cột phân tán (Parquet, ORC) kết hợp mã hóa RLE/Dictionary/Delta và thuật toán nén Zstd/Snappy, đồng thời chứng minh định lượng bằng sai số tái tạo (RMSE, PRD%, Pearson r) và đối chứng với phương pháp giảm tần số thô (downsampling) làm phá hủy đỉnh sóng ECG.",
+        "Kỹ thuật nén nhưng không làm mất bản chất dữ liệu: ",
+        "Áp dụng các định dạng lưu trữ hướng cột trên HDFS gồm Parquet và ORC kết hợp nén Zstd và Snappy để giảm mạnh dung lượng chuỗi thời gian cảm biến 700 Hz. Nhóm kiểm chứng định lượng bằng các chỉ số sai số tái tạo gồm RMSE, PRD và hệ số tương quan Pearson r, đồng thời đối chứng trực tiếp với phương pháp giảm tần số thô làm méo đỉnh sóng ECG.",
     )
     add_bullet(
         doc,
-        "Trọng tâm 2 — Kỹ thuật xử lý song song bằng Apache Hadoop và Apache Spark: ",
-        "Xây dựng cụm phân tán nhiều node thực tế (1 NameNode + 2 DataNodes; 1 Spark Master + 2 Spark Workers), thực nghiệm chia mảnh HDFS Block 64 MB, chịu lỗi sao lưu (Replication = 2), và đo đạc tăng tốc song song trên Spark (Sliding Window, Partition Pruning, In-Memory Caching, BroadcastHashJoin, Shuffle Tuning và phân tích Catalyst Execution Plan).",
+        "Kỹ thuật xử lý song song bằng Hadoop và Apache Spark: ",
+        "Triển khai cụm phân tán nhiều nút gồm 1 NameNode, 2 DataNode, 1 Spark Master và 2 Spark Worker. Nhóm đo đạc thực nghiệm quá trình chia khối 64 MB, kiểm thử chịu lỗi sao lưu trên HDFS và đánh giá các kỹ thuật tối ưu song song trên Spark gồm cửa sổ trượt, Partition Pruning, In-Memory Caching, BroadcastHashJoin và tinh chỉnh phân vùng shuffle.",
     )
     add_bullet(
         doc,
-        "Phần ứng dụng & Kiểm chứng gọn nhẹ: ",
-        "Sử dụng Spark MLlib (Random Forest & K-Means) để vừa chứng minh tính ứng dụng phát hiện Stress, vừa kiểm chứng chéo rằng dữ liệu sau nén giảm >76% dung lượng vẫn giữ nguyên độ chính xác mô hình (chênh lệch F1 ≈ 0%).",
+        "Kiểm chứng ứng dụng gọn nhẹ: ",
+        "Dùng thuật toán Random Forest và K-Means trên Spark MLlib nhằm chứng minh tính ứng dụng phát hiện căng thẳng và xác nhận dữ liệu sau nén vẫn giữ nguyên độ chính xác phân loại.",
     )
 
-    add_heading(doc, "1.2. Khảo sát bộ dữ liệu thật WESAD (16.43 GB — 15 đối tượng)", level=2)
+    add_heading(doc, "1.2. Khảo sát bộ dữ liệu thực tế WESAD", level=2)
     add_p(
         doc,
-        "Bộ dữ liệu chính thức WESAD (Wearable Stress and Affect Detection — UCI #465) được tải đầy đủ 15/15 đối tượng (S2 đến S11 và S13 đến S17; theo chuẩn gốc bỏ qua S1 và S12 do lỗi phần cứng khi thu thập), tổng dung lượng sau giải nén đạt 16.43 GB (riêng 15 tệp đồng bộ S*.pkl chiếm 13.2 GB). Khảo sát trực tiếp schema gốc trong S2.pkl cho thấy một phát hiện quan trọng về lãng phí lưu trữ:",
+        f"Nhóm sử dụng trọn bộ dữ liệu thực tế WESAD gồm đủ {disk['subject_count']} đối tượng từ S2 đến S17, không bao gồm S1 và S12 theo đúng bộ dữ liệu gốc công bố bởi Đại học Siegen. Kết quả đo trực tiếp trên ổ đĩa cho thấy tổng dung lượng sau giải nén đạt {disk['total_gb']} GB, trong đó riêng {disk['subject_count']} tệp đồng bộ S*.pkl chiếm {disk['pkl_gb']} GB. Bảng 1.1 trình bày cấu trúc dữ liệu thực tế trích xuất trực tiếp từ tệp S2.pkl.",
         indent=1.0,
     )
 
     add_styled_table(
         doc,
-        ["Nhóm cảm biến", "Kênh tín hiệu", "Tần số gốc", "Số mẫu (riêng S2)", "Kiểu gốc", "Đặc điểm tối ưu nén"],
+        ["Nhóm cảm biến", "Kênh tín hiệu", "Tần số gốc", "Số mẫu của S2", "Kiểu gốc", "Nhận xét tối ưu lưu trữ"],
         [
-            ["RespiBAN (Ngực)", "ECG, EDA, EMG, Resp, ACC (3 trục)", "700 Hz", "4,255,300", "float64", "ADC 12-16 bit; Parquet+Zstd nén 6.52x, giữ 100% sóng"],
-            ["RespiBAN (Ngực)", "Temp", "700 Hz", "4,255,300", "float32", "Biến thiên chậm, nén Delta + Zstd rất mạnh"],
-            ["Nhãn trạng thái", "label (0,1,2,3,4,6,7)", "700 Hz", "4,255,300", "int32", "Lặp liên tục -> int8 + RLE nén >99%, sai số = 0"],
-            ["Empatica E4 (Tay)", "BVP (PPG mạch máu)", "64 Hz", "389,056", "float64", "Tối ưu float32 + Zstd, bảo toàn biên độ mạch"],
-            ["Empatica E4 (Tay)", "ACC (3 trục)", "32 Hz", "194,528", "float64", "Giá trị nguyên [-128, 127] -> ép int8 giảm 8x, sai số = 0"],
-            ["Empatica E4 (Tay)", "EDA, TEMP", "4 Hz", "24,316", "float64", "Tối ưu float32 + Zstd, giữ nguyên độ chính xác"],
+            ["RespiBAN vùng ngực", "ECG, EDA, EMG, Resp, ACC 3 trục", "700 Hz", f"{n700:,}", "float64", "Parquet và Zstd nén 6.52 lần, giữ nguyên sóng gốc"],
+            ["RespiBAN vùng ngực", "Temp", "700 Hz", f"{n700:,}", "float32", "Tín hiệu biến thiên chậm, nén tốt theo cột"],
+            ["Nhãn trạng thái", "label với giá trị từ 0 đến 7", "700 Hz", f"{n700:,}", "int32", "Lặp liên tục nhiều mẫu, chuyển int8 và RLE nén rất mạnh"],
+            ["Empatica E4 cổ tay", "BVP", "64 Hz", "389,056", "float64", "Giữ nguyên biên độ mạch khi chuyển sang float32"],
+            ["Empatica E4 cổ tay", "ACC 3 trục", "32 Hz", "194,528", "float64", "Miền giá trị nguyên từ -128 đến 127, ép int8 giảm 8 lần"],
+            ["Empatica E4 cổ tay", "EDA và TEMP", "4 Hz", "24,316", "float64", "Phù hợp lưu float32 kết hợp nén cột Zstd"],
         ],
-        col_widths=[2.8, 3.6, 1.8, 2.3, 1.6, 3.9],
+        col_widths=[2.9, 3.6, 1.8, 2.2, 1.5, 4.0],
     )
 
     # ==========================================================
-    # CHƯƠNG 2: KIẾN TRÚC HỆ THỐNG & LUỒNG HOẠT ĐỘNG
+    # CHƯƠNG 2
     # ==========================================================
-    add_heading(doc, "CHƯƠNG 2. KIẾN TRÚC HỆ THỐNG, CÔNG NGHỆ VÀ LUỒNG HOẠT ĐỘNG", level=1)
+    add_heading(doc, "CHƯƠNG 2. KIẾN TRÚC HỆ THỐNG VÀ LUỒNG HOẠT ĐỘNG", level=1)
 
-    add_heading(doc, "2.1. Kiến trúc Medallion 3 tầng trên cụm Docker phân tán", level=2)
+    add_heading(doc, "2.1. Kiến trúc cụm phân tán trên Docker", level=2)
     add_p(
         doc,
-        "Hệ thống được triển khai hoàn chỉnh bằng Docker Compose trên mạng nội bộ bigdata-net gồm 7 container độc lập mô phỏng đúng một cụm Big Data đa node thực tế, tuân thủ kiến trúc Lakehouse Medallion (Bronze -> Silver -> Gold):",
+        "Hệ thống được dựng bằng Docker Compose trên mạng nội bộ bigdata-net gồm 7 container độc lập theo mô hình Medallion ba tầng Bronze, Silver và Gold. Hình 2.1 và Bảng 2.1 mô tả chi tiết cấu hình từng thành phần trong cụm.",
         indent=1.0,
     )
     add_figure(doc, FIG_DIR / "fig1_architecture.png", "Hình 2.1. Kiến trúc hệ thống Big Data Medallion và luồng xử lý dữ liệu WESAD.")
 
     add_styled_table(
         doc,
-        ["Container", "Vai trò công nghệ", "Cổng truy cập", "Cấu hình tài nguyên / Chức năng"],
+        ["Tên container", "Vai trò công nghệ", "Cổng giao tiếp", "Cấu hình và chức năng chính"],
         [
-            ["wesad-namenode", "Hadoop HDFS NameNode", "9870 (Web) / 9000 (RPC)", "Quản lý metadata HDFS, WebHDFS, chia block 64 MB"],
-            ["wesad-datanode1", "Hadoop HDFS DataNode 1", "9864", "Lưu trữ block vật lý phân tán (bản sao 1)"],
-            ["wesad-datanode2", "Hadoop HDFS DataNode 2", "9865", "Lưu trữ block phân tán & chịu lỗi (replication = 2)"],
-            ["wesad-spark-master", "Apache Spark Master 3.5.1", "8080 (Master) / 4040 (UI)", "Điều phối lịch chạy DAG, phân phát task cho Workers"],
-            ["wesad-spark-worker-1", "Apache Spark Worker 1", "8081", "2 CPU Cores, 2 GB RAM — thực thi PySpark song song"],
-            ["wesad-spark-worker-2", "Apache Spark Worker 2", "8082", "2 CPU Cores, 2 GB RAM — thực thi PySpark song song"],
-            ["wesad-dashboard", "Streamlit Web Application", "8501", "Ứng dụng web trực quan hóa kết nối sống WebHDFS & Spark"],
+            ["wesad-namenode", "Hadoop HDFS NameNode", "9870 và 9000", "Quản lý metadata HDFS, bật WebHDFS, cấu hình khối 64 MB"],
+            ["wesad-datanode1", "Hadoop HDFS DataNode 1", "9864", "Lưu trữ các khối dữ liệu vật lý phân tán, bản sao thứ nhất"],
+            ["wesad-datanode2", "Hadoop HDFS DataNode 2", "9865", "Lưu trữ bản sao thứ hai đảm bảo chịu lỗi với replication bằng 2"],
+            ["wesad-spark-master", "Apache Spark Master 3.5.1", "8080, 7077, 4040", "Điều phối lập lịch DAG và phân bổ tác vụ tới các Worker"],
+            ["wesad-spark-worker-1", "Apache Spark Worker 1", "8081", "Cấp phát 2 nhân CPU và 2 GB RAM xử lý song song PySpark"],
+            ["wesad-spark-worker-2", "Apache Spark Worker 2", "8082", "Cấp phát 2 nhân CPU và 2 GB RAM xử lý song song PySpark"],
+            ["wesad-dashboard", "Ứng dụng web Streamlit", "8501", "Trực quan hóa số liệu thực nghiệm và truy vấn sống WebHDFS, Spark"],
         ],
-        col_widths=[3.4, 3.6, 3.3, 5.7],
+        col_widths=[3.4, 3.6, 2.8, 6.2],
     )
 
-    add_heading(doc, "2.2. Giải thích luồng hoạt động và cấu trúc mã nguồn", level=2)
+    add_heading(doc, "2.2. Luồng xử lý và cấu trúc mã nguồn", level=2)
     add_p(
         doc,
-        "Toàn bộ quy trình vận hành khép kín từ tệp .pkl thô tới giao diện web trực quan gồm 5 bước tuần tự, mỗi bước tương ứng một module mã nguồn rõ ràng trong thư mục D:\\ThucHanhBigData\\DOAN\\GD2\\src:",
+        "Toàn bộ quy trình từ tệp dữ liệu gốc tới giao diện trực quan được tách thành 5 bước rõ ràng. Mọi số liệu trình bày trong các chương sau đều được hệ thống ghi tự động ra các tệp JSON và Parquet trong thư mục output khi chạy thực nghiệm trên cụm Docker thật.",
         indent=1.0,
     )
 
     add_styled_table(
         doc,
-        ["Bước", "Tệp mã nguồn", "Đầu vào -> Đầu ra", "Cơ chế hoạt động chi tiết"],
+        ["Bước", "Tệp mã nguồn", "Tệp kết quả sinh ra", "Chức năng thực thi"],
         [
-            ["1. Nạp Bronze", "src/ingestion/\nextract_wesad_to_bronze.py", "WESAD/S*.pkl ->\nHDFS /wesad/bronze/*", "Trích xuất 15 đối tượng 32 Hz (2,779,776 dòng, 338.18 MB), 1 tệp nguyên bản 700 Hz của S2 (4,255,300 dòng, 374.23 MB) và bảng nhân khẩu học subjects_metadata.csv (15 người)."],
-            ["2. Benchmark Nén", "src/compression/\nbenchmark_compression.py", "HDFS Bronze CSV ->\nHDFS /wesad/silver/*", "Ghi song song trên Spark ra 5 định dạng (CSV, CSV+Gzip, Parquet+Snappy, Parquet+Zstd, ORC+Zlib) + bản tối ưu Int8/Float32 phân vùng theo subject_id. Đo trực tiếp byte HDFS qua Hadoop JVM FileSystem API."],
-            ["3. Kiểm chứng bảo toàn", "src/compression/\nverify_data_fidelity.py", "Bronze CSV vs Silver Parquet -> fidelity_report.json", "So sánh từng dòng & từng kênh cảm biến giữa dữ liệu gốc và nén (Row count, MaxAbsError, RMSE, PRD%, Pearson r, KS-test); đối chứng trực tiếp sóng ECG 700 Hz với downsampling 4 Hz/32 Hz."],
-            ["4. Xử lý song song", "src/parallel/\nspark_etl_sliding_window.py\nbenchmark_scaling.py", "HDFS Silver ->\nHDFS /wesad/gold/* &\nparallel_benchmark.json", "Thực hiện Broadcast Join metadata + Sliding Window 60s/10s tạo 4,494 cửa sổ đặc trưng. Đo 5 thực nghiệm: Pandas vs Spark 1/2/4 cores, Partition Pruning, Caching, Broadcast Join, Shuffle Tuning và xuất Catalyst explain()."],
-            ["5. ML & Web App", "src/ml/spark_ml_validation.py\nsrc/app/dashboard.py", "HDFS Gold ->\nml_validation.json &\nWeb :8501", "Chạy Spark MLlib Random Forest (Subject-Aware Split: 12 Train / 3 Test S15-S17) so sánh trước & sau nén + K-Means PCA 2D. Web Dashboard kết nối trực tiếp WebHDFS/Spark API hiển thị 5 phân hệ tương tác."],
+            ["1", "src/ingestion/\nextract_wesad_to_bronze.py", "output/ingestion_summary.json\nvà dữ liệu HDFS Bronze", f"Trích xuất {disk['subject_count']} đối tượng ở 32 Hz gồm {n32:,} dòng, 1 tệp nguyên bản 700 Hz của S2 gồm {n700:,} dòng và bảng thông tin 15 đối tượng."],
+            ["2", "src/compression/\nbenchmark_compression.py", "output/compression_benchmark.json\nvà dữ liệu HDFS Silver", "Ghi song song dữ liệu ra 5 định dạng nén khác nhau trên HDFS, đo dung lượng thực qua Hadoop FileSystem API, đo tốc độ ghi, đọc và số phân vùng Spark."],
+            ["3", "src/compression/\nverify_data_fidelity.py", "output/fidelity_report.json\noutput/waveform_compare_s2.parquet", "Kiểm chứng khớp số dòng trên toàn bộ tập dữ liệu, tính RMSE, PRD, Pearson r, kiểm định KS và đối chứng sóng ECG 700 Hz với giảm tần số thô."],
+            ["4", "src/parallel/\nspark_etl_sliding_window.py\nbenchmark_scaling.py", "output/parallel_benchmark.json\noutput/spark_explain_plans.txt\noutput/eda_summary.json", "Thực hiện cửa sổ trượt 60 giây với bước 10 giây song song tạo tầng Gold, chạy 5 thí nghiệm tối ưu song song và xuất kế hoạch thực thi Catalyst."],
+            ["5", "src/ml/spark_ml_validation.py\nsrc/app/dashboard.py", "output/ml_validation.json\noutput/live_predictor.json", "Huấn luyện Random Forest và K-Means trên Spark MLlib để kiểm chứng độ chính xác trước và sau nén, sau đó hiển thị toàn bộ trên web tại cổng 8501."],
         ],
-        col_widths=[1.9, 4.0, 3.4, 6.7],
+        col_widths=[1.2, 4.1, 4.3, 6.4],
     )
 
     # ==========================================================
-    # CHƯƠNG 3: KỸ THUẬT NÉN KHÔNG LÀM MẤT BẢN CHẤT DỮ LIỆU
+    # CHƯƠNG 3
     # ==========================================================
     add_heading(doc, "CHƯƠNG 3. KỸ THUẬT NÉN KHÔNG LÀM MẤT BẢN CHẤT DỮ LIỆU", level=1)
 
-    add_heading(doc, "3.1. Lưu trữ phân tán và chia Block trên Hadoop HDFS", level=2)
+    add_heading(doc, "3.1. Phân tán và chia khối dữ liệu trên Hadoop HDFS", level=2)
     add_p(
         doc,
-        "Sau khi trích xuất tổng cộng 7,035,076 bản ghi (712.41 MB CSV) và đẩy lên HDFS với cấu hình dfs.blocksize = 64 MB và dfs.replication = 2, lệnh kiểm tra hdfs fsck /wesad/bronze/raw_700hz_s2 -files -blocks -locations xác nhận tệp S2_chest_700hz.csv (392,409,418 bytes = 374.23 MB) được Hadoop tự động cắt thành đúng 6 block (5 block kích thước 64 MB và 1 block cuối 54.23 MB), mỗi block có đủ 2 bản sao sống (Live_repl = 2) đặt đồng thời trên datanode1 (172.23.0.4) và datanode2 (172.23.0.5), đạt trạng thái HEALTHY 100%.",
+        f"Tổng khối lượng dữ liệu trích xuất đưa lên tầng Bronze của HDFS đạt {total_rows:,} dòng với dung lượng {total_csv_mb} MB dạng CSV, gồm thư mục multimodal_32hz dung lượng {mb32} MB, thư mục raw_700hz_s2 dung lượng {mb700} MB và tệp metadata 695 byte. Kết quả chạy lệnh hdfs fsck trên thư mục raw_700hz_s2 xác nhận tệp S2_chest_700hz.csv kích thước 392,409,418 byte được Hadoop cắt tự động thành đúng 6 khối, gồm 5 khối đầu đúng 64 MB và khối cuối 54.23 MB. Tất cả 6 khối đều có đủ 2 bản sao sống đặt trên hai nút datanode1 có IP 172.23.0.4 và datanode2 có IP 172.23.0.5, đạt trạng thái HEALTHY 100%.",
         indent=1.0,
     )
 
-    add_heading(doc, "3.2. Kết quả thực nghiệm so sánh 5 định dạng và thuật toán nén", level=2)
+    add_heading(doc, "3.2. Kết quả thực nghiệm so sánh các định dạng và thuật toán nén", level=2)
     add_p(
         doc,
-        "Bảng 3.1 và Bảng 3.2 tổng hợp kết quả đo trực tiếp từ cụm Hadoop HDFS + Apache Spark trên cả hai tập dữ liệu: bộ Raw 700 Hz (4,255,300 dòng trong 1 tệp lớn) và bộ Multimodal 32 Hz (15 đối tượng, 2,779,776 dòng).",
+        "Bảng 3.1 và Bảng 3.2 trình bày toàn bộ số liệu đo trực tiếp từ tệp output/compression_benchmark.json trên hai tập dữ liệu thật gồm bộ 700 Hz của đối tượng S2 và bộ 32 Hz của 15 đối tượng.",
         indent=1.0,
     )
 
+    clean_700_names = [
+        "CSV 700 Hz không nén, 6 khối HDFS",
+        "CSV 700 Hz nén Gzip, 1 tệp không chia mảnh",
+        "Parquet 700 Hz nén Snappy, kiểu Float64",
+        "Parquet 700 Hz nén Zstd, kiểu Float64",
+        "Parquet 700 Hz nén Zstd, tối ưu Int8 và Float32",
+    ]
     rows_700 = []
-    for r in comp["dataset_700hz"]:
+    for lbl, r in zip(clean_700_names, comp["dataset_700hz"]):
         rows_700.append([
-            r["name"],
+            lbl,
             f"{r['logical_mb']:.2f}",
             f"{r['compression_ratio']:.2f}x",
-            f"{r['space_saving_pct']:.1f}%",
+            f"{r['space_saving_pct']:.2f}%",
             f"{r['write_sec']:.2f}",
-            f"{r['read_agg_sec']:.2f}",
+            f"{r['read_agg_sec']:.3f}",
             str(r["input_partitions"]),
             "Có" if r["splittable"] else "Không",
         ])
     add_styled_table(
         doc,
-        ["Định dạng & Codec (Raw 700 Hz)", "MB", "Tỷ lệ nén", "Tiết kiệm", "Ghi (s)", "Đọc+Agg (s)", "Parts", "Splittable"],
+        ["Định dạng lưu trữ trên bộ 700 Hz", "MB", "Tỷ lệ nén", "Tiết kiệm", "Ghi, s", "Đọc, s", "Phân vùng", "Chia mảnh"],
         rows_700,
-        col_widths=[4.8, 1.5, 1.7, 1.7, 1.4, 1.9, 1.3, 1.7],
+        col_widths=[4.9, 1.5, 1.6, 1.7, 1.4, 1.6, 1.7, 1.6],
     )
 
-    add_figure(doc, FIG_DIR / "fig2_compression_700hz.png", "Hình 3.1. So sánh dung lượng HDFS, tốc độ đọc và số Spark Partitions trên bộ Raw 700 Hz (4.25M dòng).")
+    add_figure(doc, FIG_DIR / "fig2_compression_700hz.png", "Hình 3.1. Dung lượng lưu trữ trên HDFS, thời gian đọc và số phân vùng Spark trên bộ 700 Hz gồm 4,255,300 dòng.")
 
+    clean_32_names = [
+        "CSV 32 Hz không nén, mốc đối chứng",
+        "CSV 32 Hz nén Gzip theo dòng",
+        "Parquet 32 Hz nén Snappy, kiểu Float64",
+        "Parquet 32 Hz nén Zstd, kiểu Float64",
+        "ORC 32 Hz nén Zlib, kiểu Float64",
+        "Parquet 32 Hz nén Zstd, tối ưu kiểu và phân vùng",
+    ]
     rows_32 = []
-    for r in comp["dataset_32hz"]:
+    for lbl, r in zip(clean_32_names, comp["dataset_32hz"]):
         rows_32.append([
-            r["name"],
+            lbl,
             f"{r['logical_mb']:.2f}",
             f"{r['compression_ratio']:.2f}x",
-            f"{r['space_saving_pct']:.1f}%",
+            f"{r['space_saving_pct']:.2f}%",
             f"{r['write_sec']:.2f}",
-            f"{r['read_agg_sec']:.2f}",
+            f"{r['read_agg_sec']:.3f}",
             f"{r['read_speedup_x']:.2f}x",
             str(r["input_partitions"]),
         ])
     add_styled_table(
         doc,
-        ["Định dạng & Codec (15 đối tượng 32 Hz)", "MB", "Tỷ lệ nén", "Tiết kiệm", "Ghi (s)", "Đọc+Agg (s)", "Tăng tốc", "Parts"],
+        ["Định dạng lưu trữ trên bộ 32 Hz", "MB", "Tỷ lệ nén", "Tiết kiệm", "Ghi, s", "Đọc, s", "Tăng tốc", "Phân vùng"],
         rows_32,
-        col_widths=[5.0, 1.5, 1.6, 1.6, 1.4, 1.8, 1.7, 1.4],
+        col_widths=[5.0, 1.5, 1.6, 1.7, 1.4, 1.6, 1.6, 1.6],
     )
 
-    add_p(doc, "Phân tích kỹ thuật rút ra từ kết quả thực nghiệm:", bold_prefix="Nhận xét chuyên sâu: ")
+    add_p(doc, "Các kết luận rút ra trực tiếp từ bảng đo thực nghiệm:", bold_prefix="Phân tích kết quả: ")
     add_bullet(
         doc,
-        "Nhược điểm nghiêm trọng của nén dòng CSV + Gzip trong Big Data: ",
-        "Mặc dù CSV + Gzip giảm được 72.5% dung lượng (374.23 MB -> 102.99 MB), Gzip là thuật toán không hỗ trợ chia mảnh (Non-splittable). Khi Spark đọc lại tệp .csv.gz, số phân vùng đầu vào sụt xuống còn 1 (Parts = 1), buộc chỉ 1 CPU core giải nén tuần tự dẫn tới thời gian đọc tăng lên 6.92s — chậm gần gấp đôi CSV không nén (3.62s) và thời gian ghi lên đến 36.90s.",
+        "Hạn chế của nén dòng CSV kết hợp Gzip: ",
+        f"Trên bộ 700 Hz, định dạng CSV nén Gzip giảm dung lượng từ {r700_csv['logical_mb']:.2f} MB xuống {r700_gzip['logical_mb']:.2f} MB, tương đương tiết kiệm {r700_gzip['space_saving_pct']:.2f}%. Tuy nhiên Gzip không hỗ trợ chia mảnh nên Spark chỉ mở được đúng {r700_gzip['input_partitions']} phân vùng đọc tuần tự. Hệ quả là thời gian đọc tăng lên {r700_gzip['read_agg_sec']:.3f} giây, chậm gần gấp đôi so với CSV không nén chỉ mất {r700_csv['read_agg_sec']:.3f} giây, còn thời gian ghi kéo dài tới {r700_gzip['write_sec']:.2f} giây.",
     )
     add_bullet(
         doc,
-        "Ưu thế toàn diện của lưu trữ hướng cột Parquet + Zstd: ",
-        "Parquet tổ chức dữ liệu theo cột kết hợp Run-Length Encoding (RLE — nén cột label lặp liên tục gần như về 0 byte), Dictionary Encoding và Delta Encoding (cột time_sec tăng đều), cộng thêm nén khối Zstd. Trên tập 700 Hz, Parquet + Zstd (Float64) đạt tỷ lệ nén 6.52x (giảm 84.7%, chỉ còn 57.36 MB), vẫn giữ nguyên 6 partitions song song và đọc+tổng hợp chỉ trong 0.80s (nhanh hơn CSV 4.55x và nhanh hơn CSV+Gzip 8.7x). Trên tập 32 Hz, Parquet + Zstd đọc chỉ 0.96s (nhanh hơn CSV 8.92x).",
+        "Hiệu quả vượt trội của lưu trữ hướng cột Parquet kết hợp Zstd: ",
+        f"Parquet tổ chức dữ liệu theo từng cột nên khai thác triệt để mã hóa Run-Length Encoding cho cột nhãn lặp liên tục, Dictionary Encoding và Delta Encoding cho cột thời gian. Trên bộ 700 Hz, Parquet kết hợp Zstd ở kiểu Float64 thu gọn dung lượng còn {r700_zstd['logical_mb']:.2f} MB, đạt tỷ lệ nén {r700_zstd['compression_ratio']:.2f} lần và tiết kiệm {r700_zstd['space_saving_pct']:.2f}%. Đồng thời định dạng này giữ nguyên {r700_zstd['input_partitions']} phân vùng đọc song song và hoàn thành truy vấn tổng hợp trong {r700_zstd['read_agg_sec']:.3f} giây, nhanh hơn CSV gốc {r700_zstd['read_speedup_x']:.2f} lần. Trên bộ 32 Hz của 15 đối tượng, Parquet kết hợp Zstd đọc trong {r32_zstd['read_agg_sec']:.3f} giây, nhanh hơn CSV gốc {r32_zstd['read_speedup_x']:.2f} lần.",
     )
     add_bullet(
         doc,
-        "Hiện tượng thú vị giữa Float64 và Float32 trên bộ 700 Hz: ",
-        "Ở tập 700 Hz, Parquet+Zstd (Float64) đạt 57.36 MB nhỏ hơn bản ép kiểu Float32 (69.89 MB). Nguyên nhân là các giá trị cảm biến trong CSV gốc được làm tròn cố định 6 chữ số thập phân có phân bố giá trị rời rạc lặp cao, giúp bộ mã hóa Dictionary Encoding của Parquet ở Float64 đạt tỷ lệ trùng lặp tốt hơn trước khi chuyển sang biểu diễn nhị phân 32-bit vốn phát sinh thêm các giá trị làm tròn khác nhau.",
+        "Sự khác biệt dung lượng giữa Float64 và Float32 trên tập 700 Hz: ",
+        f"Trong bộ 700 Hz, bản Parquet kết hợp Zstd ở kiểu Float64 chiếm {r700_zstd['logical_mb']:.2f} MB, nhỏ hơn bản chuyển sang Float32 chiếm {r700_opt['logical_mb']:.2f} MB. Nguyên nhân là các giá trị trong tệp CSV nguồn đã được làm tròn cố định 6 chữ số thập phân nên có tỷ lệ trùng lặp cao trong bảng từ điển Dictionary Encoding của Parquet ở chuẩn 64 bit, trong khi phép ép kiểu sang 32 bit tạo ra sai khác bit ở phần định trị khiến kích thước từ điển tăng nhẹ.",
     )
 
-    add_heading(doc, "3.3. Chứng minh toán học không làm mất bản chất dữ liệu", level=2)
+    add_heading(doc, "3.3. Kiểm chứng toán học bảo toàn bản chất tín hiệu", level=2)
     add_p(
         doc,
-        "Để chứng minh kỹ thuật nén không làm sai lệch bản chất sinh lý, hệ thống thực hiện kiểm chứng trên 100% bản ghi (2,779,776 dòng 32 Hz và 4,255,300 dòng 700 Hz khớp tuyệt đối số dòng) và đối chứng hình thái sóng ECG 700 Hz trong cửa sổ 10 giây trạng thái Stress của đối tượng S2 (7,000 mẫu liên tiếp) bằng các chỉ số chuẩn y sinh: RMSE, PRD% (Percent Root-mean-square Difference), hệ số tương quan Pearson r, và tỷ lệ bảo toàn biên độ đỉnh sóng R-peak:",
+        f"Tệp output/fidelity_report.json ghi nhận số lượng bản ghi khớp tuyệt đối 100% giữa CSV gốc và các bản Parquet sau nén trên cả hai tập dữ liệu, cụ thể là {n32:,} dòng ở bộ 32 Hz và {n700:,} dòng ở bộ 700 Hz. Để kiểm chứng bản chất tín hiệu sinh lý, nhóm lấy cửa sổ 10 giây gồm 7,000 mẫu sóng ECG 700 Hz liên tiếp của đối tượng S2 ở trạng thái căng thẳng và đối chiếu giữa Parquet kết hợp Zstd với phương pháp giảm tần số thô bằng trung bình cộng. Kết quả đo trình bày ở Bảng 3.3 và Hình 3.2.",
         indent=1.0,
     )
 
-    ecg_c = fid["ecg_700hz_morphology_contrast"]
-    ecg_rows = []
     name_map = {
-        "parquet_zstd_700hz_f64": "Parquet + Zstd 700 Hz (Float64 — Lossless)",
-        "parquet_zstd_700hz_opt_f32": "Parquet + Zstd 700 Hz (Int8/Float32 Opt)",
-        "lossy_downsample_32hz_mean": "Đối chứng: Giảm tần số thô 32 Hz (mean)",
-        "lossy_downsample_4hz_mean": "Đối chứng: Giảm tần số thô 4 Hz (mean)",
+        "parquet_zstd_700hz_f64": "Parquet + Zstd 700 Hz kiểu Float64",
+        "parquet_zstd_700hz_opt_f32": "Parquet + Zstd 700 Hz kiểu Int8 và Float32",
+        "lossy_downsample_32hz_mean": "Giảm tần số thô xuống 32 Hz bằng trung bình",
+        "lossy_downsample_4hz_mean": "Giảm tần số thô xuống 4 Hz bằng trung bình",
     }
+    ecg_rows = []
     for k, lbl in name_map.items():
         m = ecg_c[k]
         ecg_rows.append([
@@ -630,169 +712,160 @@ def build_word_report(comp: dict, fid: dict, pb: dict, eda: dict, ml: dict, ing:
         ])
     add_styled_table(
         doc,
-        ["Phương pháp nén / Giảm dữ liệu", "RMSE", "PRD (%)", "Pearson r", "Bảo toàn đỉnh ECG", "KS p-value"],
+        ["Phương pháp nén hoặc giảm dữ liệu", "RMSE", "PRD", "Pearson r", "Giữ đỉnh ECG", "KS p-value"],
         ecg_rows,
-        col_widths=[5.6, 2.2, 2.0, 2.0, 2.4, 1.8],
+        col_widths=[5.6, 2.2, 2.0, 2.0, 2.3, 1.9],
     )
 
-    add_figure(doc, FIG_DIR / "fig3_ecg_fidelity.png", "Hình 3.2. Đối chứng sóng ECG 700 Hz (S2 Stress): Parquet+Zstd giữ nguyên 100% đỉnh R-peak trong khi Downsample 4 Hz làm mất 79.3% biên độ.")
+    add_figure(doc, FIG_DIR / "fig3_ecg_fidelity.png", "Hình 3.2. Đối chứng sóng ECG 700 Hz của đối tượng S2 giữa Parquet kết hợp Zstd và giảm tần số thô 4 Hz.")
 
     add_p(
         doc,
-        "Kết quả chứng minh rõ ràng: phương pháp giảm tần số thô 700 Hz -> 4 Hz (tính trung bình) làm sai lệch nghiêm trọng bản chất sóng nhịp tim (PRD = 93.22%, tương quan r tụt xuống 0.3619, mất 79.31% chiều cao đỉnh QRS). Ngược lại, kỹ thuật nén cột Parquet + Zstd bảo toàn 100.00% đỉnh sóng (RMSE = 0.0, PRD = 0.0%, r = 1.0000, KS p-value = 1.0) trong khi vẫn cắt giảm 84.7% dung lượng lưu trữ.",
+        f"Bảng 3.3 khẳng định giảm tần số thô từ 700 Hz xuống 4 Hz làm phá hủy nghiêm trọng hình thái sóng nhịp tim với chỉ số PRD lên tới {ecg_4['prd_pct']:.2f}%, hệ số tương quan r giảm xuống còn {ecg_4['pearson_r']:.4f} và chỉ giữ lại được {ecg_4['peak_to_peak_retention_pct']:.2f}% chiều cao đỉnh sóng. Trái lại, phương pháp nén cột Parquet kết hợp Zstd đạt RMSE bằng 0.0000000, PRD bằng 0.0000%, hệ số tương quan bằng 1.000000 và giữ nguyên 100.00% biên độ đỉnh sóng trong khi đã cắt giảm {r700_zstd['space_saving_pct']:.2f}% dung lượng lưu trữ.",
         indent=1.0,
     )
 
     # ==========================================================
-    # CHƯƠNG 4: KỸ THUẬT XỬ LÝ SONG SONG BẰNG HADOOP & APACHE SPARK
+    # CHƯƠNG 4
     # ==========================================================
     add_heading(doc, "CHƯƠNG 4. KỸ THUẬT XỬ LÝ SONG SONG BẰNG HADOOP VÀ APACHE SPARK", level=1)
 
-    add_heading(doc, "4.1. Pipeline trích xuất đặc trưng cửa sổ trượt song song (Silver -> Gold)", level=2)
+    add_heading(doc, "4.1. Quy trình tạo đặc trưng cửa sổ trượt song song trên Spark", level=2)
     add_p(
         doc,
-        "Trên cụm 2 Spark Workers (4 Cores, 4 GB RAM), script spark_etl_sliding_window.py đọc bảng Silver phân vùng theo subject_id (2,779,776 bản ghi), lọc 4 trạng thái sinh lý hợp lệ (Baseline, Stress, Amusement, Meditation -> 1,438,655 bản ghi sạch), dùng Broadcast Join ghép bảng nhân khẩu học 15 đối tượng (tuổi, giới tính, BMI), sau đó thực thi thuật toán Sliding Window 60 giây / bước trượt 10 giây hoàn toàn bằng Spark SQL thuần (explode(sequence(min_w, max_w)) + HashAggregate song song) để sinh ra 4,494 vector đặc trưng đa cảm biến trong 15.46 giây.",
+        f"Tệp mã nguồn spark_etl_sliding_window.py đọc bảng Silver phân vùng theo subject_id gồm {n32:,} dòng, lọc giữ 4 trạng thái sinh lý hợp lệ gồm Baseline, Stress, Amusement và Meditation còn {eda['silver_valid_rows']:,} dòng sạch. Sau đó Spark sử dụng kỹ thuật BroadcastHashJoin ghép bảng thông tin nhân khẩu học của 15 đối tượng mà không phát sinh trao đổi dữ liệu qua mạng. Cuối cùng, hệ thống dùng biểu thức Spark SQL explode kết hợp sequence và HashAggregate để tính song song cửa sổ trượt dài {eda['window_sec']} giây với bước trượt {eda['stride_sec']} giây, sinh ra {eda['gold_windows']:,} bản ghi đặc trưng lưu vào tầng Gold trên HDFS trong {eda['sliding_window_elapsed_sec']:.2f} giây.",
         indent=1.0,
     )
 
-    add_heading(doc, "4.2. Thực nghiệm đánh giá song song & tinh chỉnh Shuffle Partitions", level=2)
+    add_heading(doc, "4.2. Thực nghiệm đánh giá song song và tinh chỉnh phân vùng shuffle", level=2)
     add_p(
         doc,
-        "Cùng một tác vụ Sliding Window 60s/10s nặng trên 15 đối tượng (2.78 triệu bản ghi) được đo đối chứng giữa Python/Pandas tuần tự 1 luồng và cụm Apache Spark (1, 2, 4 cores, kèm đường cong tinh chỉnh spark.sql.shuffle.partitions từ 4 đến 32):",
+        "Tệp output/parallel_benchmark.json ghi lại thời gian thực thi cùng một tác vụ cửa sổ trượt 60 giây trên 15 đối tượng giữa Pandas chạy tuần tự một nhân và Apache Spark trên cụm 2 Worker với các cấu hình nhân CPU và số phân vùng shuffle khác nhau.",
         indent=1.0,
     )
 
     sc_rows = []
+    eng_vn = {
+        "Pandas (Single-Core Sequential)": "Pandas tuần tự 1 nhân",
+        "Apache Spark (1 Core)": "Apache Spark 1 nhân, chạy nguội",
+        "Apache Spark (2 Cores)": "Apache Spark 2 nhân, chạy nguội",
+        "Apache Spark (4 Cores)": "Apache Spark 4 nhân, chạy nguội",
+    }
     for r in pb["strong_scaling"]:
         sc_rows.append([
-            r["engine"],
+            eng_vn.get(r["engine"], r["engine"]),
             str(r["cores"]),
-            f"{r['elapsed_sec']:.3f}s",
+            f"{r['elapsed_sec']:.3f} s",
             f"{r['speedup_vs_pandas']:.2f}x",
             f"{r['windows']:,}",
         ])
-    best_sh = min(pb["shuffle_partitions_tuning"], key=lambda x: x["elapsed_sec"])
-    warm_sp = pb["strong_scaling"][0]["elapsed_sec"] / best_sh["elapsed_sec"]
     sc_rows.append([
-        f"Apache Spark (4 Cores, Warm, shuffle.partitions={best_sh['shuffle_partitions']})",
+        f"Apache Spark 4 nhân, chạy ấm, {best_sh['shuffle_partitions']} phân vùng shuffle",
         "4",
-        f"{best_sh['elapsed_sec']:.3f}s",
+        f"{best_sh['elapsed_sec']:.3f} s",
         f"{warm_sp:.2f}x",
         f"{best_sh['windows']:,}",
     ])
     add_styled_table(
         doc,
-        ["Cấu hình thực thi", "Số Core", "Thời gian", "Tăng tốc vs Pandas", "Số cửa sổ Gold"],
+        ["Cấu hình thực thi", "Số nhân", "Thời gian", "So với Pandas", "Số cửa sổ Gold"],
         sc_rows,
         col_widths=[6.8, 1.8, 2.2, 2.8, 2.4],
     )
 
-    add_figure(doc, FIG_DIR / "fig4_parallel_scaling.png", "Hình 4.1. So sánh hiệu năng Pandas tuần tự vs Apache Spark và đường cong chữ U tinh chỉnh shuffle.partitions.")
+    add_figure(doc, FIG_DIR / "fig4_parallel_scaling.png", "Hình 4.1. So sánh thời gian xử lý cửa sổ trượt giữa Pandas và Spark cùng đường cong tinh chỉnh số phân vùng shuffle.")
 
     add_p(
         doc,
-        "Phân tích theo Định luật Amdahl: Ở lượt chạy đầu tiên (Cold JVM), chi phí khởi tạo container và truyền dữ liệu qua mạng Docker giữa 2 Worker làm cấu hình 4 cores (6.21s) cao hơn nhẹ so với 1 core (4.54s) trên tệp Parquet nén nhỏ 79.8 MB. Tuy nhiên, khi JVM đã nóng (Warm) và tối ưu tham số spark.sql.shuffle.partitions = 16 (gấp 4 lần số core), 4 cores hoàn tất toàn bộ 4,494 cửa sổ trượt chỉ trong 0.783 giây — nhanh hơn Pandas tuần tự (10.35s) tới 13.2 lần! Khi tăng tiếp lên 32 partitions, thời gian tăng nhẹ lên 0.854s do chi phí lập lịch nhiều task quá nhỏ (hình thành đường cong chữ U kinh điển của Big Data).",
+        f"Kết quả phản ánh đúng định luật Amdahl trong hệ thống phân tán. Ở lần khởi chạy nguội đầu tiên trên tệp Parquet đã nén gọn chỉ {r32_opt['logical_mb']:.2f} MB, chi phí khởi tạo Executor và điều phối mạng giữa hai container làm cấu hình 4 nhân mất {t_sp4_cold:.3f} giây, cao hơn nhẹ so với cấu hình 1 nhân mất {t_sp1:.3f} giây. Tuy nhiên khi máy ảo Java đã được làm nóng và đặt spark.sql.shuffle.partitions bằng {best_sh['shuffle_partitions']}, cấu hình 4 nhân chỉ mất {best_sh['elapsed_sec']:.3f} giây để hoàn tất toàn bộ {best_sh['windows']:,} cửa sổ trượt, nhanh hơn Pandas chạy tuần tự mất {t_pandas:.3f} giây tới {warm_sp:.1f} lần. Khi tăng tiếp số phân vùng shuffle lên 32, thời gian tăng nhẹ lên {sh_list[-1]['elapsed_sec']:.3f} giây do chi phí quản lý quá nhiều tác vụ nhỏ.",
         indent=1.0,
     )
 
-    add_heading(doc, "4.3. Ba kỹ thuật tối ưu thực thi song song trên Apache Spark", level=2)
-    pp, cc, jn = pb["partition_pruning"], pb["caching"], pb["join_optimization"]
+    add_heading(doc, "4.3. Kết quả ba kỹ thuật tối ưu thực thi trên Apache Spark", level=2)
     add_styled_table(
         doc,
-        ["Kỹ thuật tối ưu Spark", "Kịch bản kiểm thử", "Chưa tối ưu", "Đã tối ưu", "Tăng tốc"],
+        ["Kỹ thuật tối ưu", "Kịch bản đo thực tế", "Chưa tối ưu", "Đã tối ưu", "Tăng tốc"],
         [
-            ["Partition Pruning", "Lọc dữ liệu đối tượng S2 (partitionBy subject_id)", f"{pp['unpartitioned_sec']:.3f}s (15/15 người)", f"{pp['partitioned_sec']:.3f}s (1/15 người)", f"{pp['speedup_x']:.2f}x"],
-            ["In-Memory Caching", "4 truy vấn tổng hợp lặp (persist MEMORY_AND_DISK)", f"{cc['no_cache_4queries_sec']:.3f}s (đọc lại HDFS)", f"{cc['cached_warm_4queries_sec']:.3f}s (đọc RAM)", f"{cc['warm_speedup_x']:.2f}x"],
-            ["BroadcastHashJoin", "Ghép 2.78M dòng với bảng metadata 15 người", f"{jn['sort_merge_shuffle_sec']:.3f}s (SortMergeJoin)", f"{jn['broadcast_hash_sec']:.3f}s (0 Shuffle)", f"{jn['speedup_x']:.2f}x"],
+            ["Partition Pruning", "Truy vấn riêng đối tượng S2 nhờ partitionBy subject_id", f"{pp['unpartitioned_sec']:.3f} s", f"{pp['partitioned_sec']:.3f} s", f"{pp['speedup_x']:.2f}x"],
+            ["In-Memory Caching", "Thực hiện 4 truy vấn tổng hợp liên tiếp với persist RAM", f"{cc['no_cache_4queries_sec']:.3f} s", f"{cc['cached_warm_4queries_sec']:.3f} s", f"{cc['warm_speedup_x']:.2f}x"],
+            ["BroadcastHashJoin", "Ghép 2,779,776 dòng cảm biến với bảng 15 đối tượng", f"{jn['sort_merge_shuffle_sec']:.3f} s", f"{jn['broadcast_hash_sec']:.3f} s", f"{jn['speedup_x']:.2f}x"],
         ],
-        col_widths=[3.2, 5.0, 2.8, 2.9, 2.1],
+        col_widths=[3.2, 5.4, 2.5, 2.5, 2.4],
     )
-    add_figure(doc, FIG_DIR / "fig5_spark_optimizations.png", "Hình 4.2. So sánh thời gian thực thi trước và sau khi áp dụng 3 kỹ thuật tối ưu song song trên Apache Spark.")
+    add_figure(doc, FIG_DIR / "fig5_spark_optimizations.png", "Hình 4.2. Thời gian thực thi trước và sau khi áp dụng ba kỹ thuật tối ưu song song trên Apache Spark.")
 
-    add_heading(doc, "4.4. Trích xuất Catalyst Execution Plan & Kiểm thử chịu lỗi Hadoop HDFS", level=2)
+    add_heading(doc, "4.4. Kế hoạch thực thi Catalyst và kiểm thử chịu lỗi HDFS", level=2)
     add_p(
         doc,
-        "Trích xuất kế hoạch thực thi vật lý bằng lệnh df.explain('formatted') xác nhận Spark Catalyst Optimizer tự động kích hoạt đồng thời 4 cơ chế tối ưu: PartitionFilters (chỉ đọc thư mục subject_id=S2), PushedFilters (đẩy bộ lọc label=2 xuống tầng Parquet), ReadSchema (Column Pruning — chỉ đọc 4/19 cột cần thiết) và BroadcastHashJoin (nhân bản bảng metadata 695 bytes tới 2 Worker tránh Shuffle):",
+        "Đoạn trích nguyên văn dưới đây lấy từ tệp output/spark_explain_plans.txt xác nhận bộ tối ưu Catalyst đã tự động áp dụng PartitionFilters để chỉ đọc phân vùng của S2, PushedFilters để lọc nhãn ngay ở tầng Parquet, ReadSchema để chỉ nạp đúng các cột cần dùng và BroadcastHashJoin để tránh xáo trộn dữ liệu qua mạng:",
         indent=1.0,
     )
-    add_code_block(
-        doc,
-        """(1) Scan parquet
-Output [4]: [time_sec#1, w_eda#5, c_ecg#10, subject_id#18]
-PartitionFilters: [isnotnull(subject_id#18), (subject_id#18 = S2)]
-PushedFilters: [IsNotNull(label), EqualTo(label,2)]
-ReadSchema: struct<time_sec:float,label:tinyint,w_eda:float,c_ecg:float>
-
-(2) BroadcastHashJoin [subject_id#18], [subject_id#38], LeftOuter, BuildRight""",
-    )
+    add_code_block(doc, extract_real_explain_excerpt())
 
     add_p(
         doc,
-        "Song song với tối ưu Spark, nhóm thực hiện kiểm thử khả năng chịu lỗi (Fault Tolerance) của Hadoop HDFS (scripts/test_fault_tolerance.ps1) bằng cách tắt đột ngột container wesad-datanode2 khi cụm đang hoạt động:",
+        "Nhóm chạy kịch bản scripts/test_fault_tolerance.ps1 để kiểm thử trực tiếp khả năng chịu lỗi của Hadoop HDFS khi hệ số nhân bản bằng 2. Toàn bộ tiến trình và kết quả xác minh thực tế được tổng hợp trong Bảng 4.3.",
         indent=1.0,
     )
     add_styled_table(
         doc,
-        ["Bước", "Hành động mô phỏng", "Trạng thái HDFS", "Kết quả xác minh Spark"],
+        ["Bước", "Thao tác thực hiện", "Trạng thái cụm HDFS", "Kết quả xác minh thực tế"],
         [
-            ["1", "Kiểm tra cụm ban đầu", "Live datanodes (2) — HEALTHY", "Sẵn sàng (Replication = 2)"],
-            ["2", "docker stop wesad-datanode2", "Live datanodes (1) — Mất 1 node", "Block tự định tuyến sang bản sao trên datanode1"],
-            ["3", "Chạy Spark đọc 32 Hz + 700 Hz", "Hoạt động liên tục không gián đoạn", "PASS: 2,779,776 + 4,255,300 = 7,035,076 dòng (0% Data Loss)"],
-            ["4", "docker start wesad-datanode2", "Live datanodes (2) — Tự phục hồi", "HDFS tự đồng bộ lại trạng thái đầy đủ"],
+            ["1", "Kiểm tra báo cáo dfsadmin ban đầu", "Live datanodes bằng 2", "Cụm khỏe mạnh, mỗi khối có 2 bản sao"],
+            ["2", "Tắt đột ngột container wesad-datanode2", "Mất 1 nút lưu trữ", "HDFS chuyển hướng đọc sang datanode1"],
+            ["3", "Chạy Spark đọc tập 32 Hz và tập 700 Hz", "Cụm vẫn phục vụ liên tục", f"Đọc đủ {n32:,} và {n700:,} dòng trong 56.50 giây, mất 0% dữ liệu"],
+            ["4", "Khởi động lại container wesad-datanode2", "Live datanodes trở về 2", "Cụm tự đồng bộ phục hồi đầy đủ hai nút"],
         ],
-        col_widths=[1.3, 4.3, 4.5, 5.9],
+        col_widths=[1.3, 4.3, 4.2, 6.2],
     )
 
     # ==========================================================
-    # CHƯƠNG 5: KIỂM CHỨNG ỨNG DỤNG & TRỰC QUAN HÓA WEB DASHBOARD
+    # CHƯƠNG 5
     # ==========================================================
-    add_heading(doc, "CHƯƠNG 5. KIỂM CHỨNG DOWNSTREAM (SPARK MLLIB) VÀ ỨNG DỤNG WEB", level=1)
+    add_heading(doc, "CHƯƠNG 5. KIỂM CHỨNG ỨNG DỤNG VÀ GIAO DIỆN WEB TRỰC QUAN", level=1)
 
-    add_heading(doc, "5.1. Kiểm chứng chất lượng mô hình trước và sau nén (Subject-Aware Split)", level=2)
-    r0, r1 = ml["downstream_fidelity_comparison"]
-    d = ml["fidelity_delta"]
-    sp_ml = r0["elapsed_sec"] / max(r1["elapsed_sec"], 0.01)
+    add_heading(doc, "5.1. Đối chứng độ chính xác mô hình trước và sau khi nén", level=2)
     add_p(
         doc,
-        f"Để khẳng định cuối cùng rằng việc nén dữ liệu không ảnh hưởng tới bài toán phân tích ứng dụng, cùng một mô hình Spark MLlib Random Forest (60 cây, chia tập nghiêm ngặt Subject-Aware Split: 12 đối tượng Train S2–S14, 3 đối tượng Test hoàn toàn chưa thấy S15–S17 nhằm tránh rò rỉ dữ liệu giữa các cửa sổ trượt) được huấn luyện trên hai nguồn dữ liệu. Kết quả cho thấy phiên bản đã nén Parquet+Zstd chạy nhanh hơn {sp_ml:.2f} lần ({r1['elapsed_sec']}s vs {r0['elapsed_sec']}s) trong khi Accuracy đạt {r1['accuracy']*100:.2f}% và F1-Score đạt {r1['f1_score']*100:.2f}% (tương đương và thậm chí nhỉnh nhẹ hơn CSV gốc 0.46% F1). Ngoài ra, thuật toán phân cụm không giám sát Spark MLlib K-Means (k=3) đạt hệ số Silhouette = {ml['kmeans_clustering']['silhouette_score']}.",
+        f"Số liệu trong tệp output/ml_validation.json đánh giá cùng một mô hình Random Forest gồm 60 cây trên Spark MLlib theo chiến lược chia tập tách biệt hoàn toàn đối tượng, gồm 12 đối tượng huấn luyện từ S2 đến S14 với {r0_ml['train_windows']:,} cửa sổ và 3 đối tượng kiểm thử chưa từng xuất hiện là S15, S16, S17 với {r0_ml['test_windows']:,} cửa sổ. Khi chuyển nguồn đầu vào từ CSV không nén sang Parquet kết hợp Zstd, thời gian huấn luyện và đánh giá giảm từ {r0_ml['elapsed_sec']:.2f} giây xuống {r1_ml['elapsed_sec']:.2f} giây, nhanh hơn {ml_speedup:.2f} lần. Độ chính xác đạt {r1_ml['accuracy']*100:.2f}% và F1-Score đạt {r1_ml['f1_score']*100:.2f}%, tương đương bản gốc trên CSV đạt {r0_ml['accuracy']*100:.2f}% Accuracy và {r0_ml['f1_score']*100:.2f}% F1-Score. Bên cạnh đó, thuật toán phân cụm không giám sát K-Means với k bằng 3 trên Spark MLlib đạt hệ số Silhouette bằng {ml['kmeans_clustering']['silhouette_score']:.4f}.",
         indent=1.0,
     )
     add_styled_table(
         doc,
-        ["Nguồn dữ liệu đầu vào", "Cửa sổ Train", "Cửa sổ Test", "Accuracy", "F1-Score", "ROC-AUC", "Thời gian"],
+        ["Nguồn dữ liệu đầu vào", "Cửa sổ huấn luyện", "Cửa sổ kiểm thử", "Accuracy", "F1-Score", "ROC-AUC", "Thời gian"],
         [
-            [r0["source"], f"{r0['train_windows']:,}", f"{r0['test_windows']:,}", f"{r0['accuracy']*100:.2f}%", f"{r0['f1_score']*100:.2f}%", f"{r0['roc_auc']:.4f}", f"{r0['elapsed_sec']:.2f}s"],
-            [r1["source"], f"{r1['train_windows']:,}", f"{r1['test_windows']:,}", f"{r1['accuracy']*100:.2f}%", f"{r1['f1_score']*100:.2f}%", f"{r1['roc_auc']:.4f}", f"{r1['elapsed_sec']:.2f}s"],
+            ["CSV 32 Hz không nén, kiểu Float64", f"{r0_ml['train_windows']:,}", f"{r0_ml['test_windows']:,}", f"{r0_ml['accuracy']*100:.2f}%", f"{r0_ml['f1_score']*100:.2f}%", f"{r0_ml['roc_auc']:.4f}", f"{r0_ml['elapsed_sec']:.2f} s"],
+            ["Parquet + Zstd, kiểu Int8 và Float32", f"{r1_ml['train_windows']:,}", f"{r1_ml['test_windows']:,}", f"{r1_ml['accuracy']*100:.2f}%", f"{r1_ml['f1_score']*100:.2f}%", f"{r1_ml['roc_auc']:.4f}", f"{r1_ml['elapsed_sec']:.2f} s"],
         ],
-        col_widths=[4.8, 1.9, 1.9, 1.9, 1.9, 1.8, 1.8],
+        col_widths=[4.8, 2.0, 2.0, 1.8, 1.8, 1.8, 1.8],
     )
-    add_figure(doc, FIG_DIR / "fig6_ml_validation.png", "Hình 5.1. Đối chứng chất lượng mô hình ML trước/sau nén (trái) và Top 8 đặc trưng cảm biến cổ tay quan trọng nhất (phải).")
+    add_figure(doc, FIG_DIR / "fig6_ml_validation.png", "Hình 5.1. Đối chứng độ chính xác mô hình trước và sau khi nén cùng tám đặc trưng cảm biến cổ tay quan trọng nhất.")
 
-    add_heading(doc, "5.2. Ứng dụng Web trực quan hóa & Giám sát Stress (Streamlit :8501)", level=2)
+    add_heading(doc, "5.2. Ứng dụng web trực quan hóa tại cổng 8501", level=2)
     add_p(
         doc,
-        "Nhóm phát triển giao diện web tối giản chuyên dụng cho phân tích dữ liệu (WESAD Big Data Studio tại http://localhost:8501) với 5 phân hệ tương tác trực tiếp phục vụ demo trước giảng viên:",
+        "Nhóm xây dựng giao diện web phân tích dữ liệu tại địa chỉ http://localhost:8501 với thiết kế nền sáng tối giản và 5 phân hệ chức năng:",
         indent=1.0,
     )
-    add_bullet(doc, "Phân hệ 1 — Nén bảo toàn dữ liệu: ", "Kính hiển vi sóng ECG 700 Hz cho phép kéo thanh trượt chọn tần số đối chứng (4 Hz -> 700 Hz) tính trực tiếp PRD%, Pearson r và % đỉnh R-peak bị mất ngay trên sóng thật; kèm bản đồ hiệu quả Pareto.")
-    add_bullet(doc, "Phân hệ 2 — Xử lý song song: ", "Biểu đồ Pandas vs Spark (13.2x), đường cong chữ U Shuffle Partitions, so sánh 3 kỹ thuật tối ưu, bảng kiểm thử chịu lỗi HDFS và trình xem trực tiếp Spark Catalyst Execution Plans.")
-    add_bullet(doc, "Phân hệ 3 — Hạ tầng & WebHDFS Sống: ", "Gọi REST API trực tiếp từ NameNode (:9870) và Spark Master (:8080) hiển thị DataNodes, Spark Workers, lịch sử Spark Jobs và trình duyệt soi phân bố từng Block vật lý trên 2 DataNodes.")
-    add_bullet(doc, "Phân hệ 4 — Kiểm chứng ML & WESAD: ", "Bảng đối chứng ML trước/sau nén, phân cụm K-Means chiếu PCA 2D và chuỗi thời gian đa kênh 1 Hz của 15 đối tượng.")
-    add_bullet(doc, "Phân hệ 5 — Giám sát & Phát lại Stress: ", "Phát lại luồng cảm biến của đối tượng Test chưa từng huấn luyện (S15, S16, S17) đối chiếu đường xác suất dự đoán với vùng Stress thực tế, kèm bộ mô phỏng 6 thông số Empatica E4 thời gian thực.")
+    add_bullet(doc, "Phân hệ Nén bảo toàn dữ liệu: ", "Cho phép chọn trực tiếp tần số giảm mẫu đối chứng từ 4 Hz đến 700 Hz để quan sát sai số PRD, hệ số r và mức độ mất đỉnh sóng ECG 700 Hz theo thời gian thực, kèm biểu đồ Pareto so sánh 5 định dạng nén.")
+    add_bullet(doc, "Phân hệ Xử lý song song: ", "Trình bày biểu đồ so sánh Pandas với Spark, đường cong tinh chỉnh phân vùng shuffle, hiệu quả 3 kỹ thuật tối ưu, bảng kiểm thử chịu lỗi HDFS và trình xem kế hoạch thực thi Catalyst.")
+    add_bullet(doc, "Phân hệ HDFS và cụm sống: ", "Truy vấn trực tiếp API của NameNode tại cổng 9870 và Spark Master tại cổng 8080 để hiển thị danh sách DataNode, Spark Worker, lịch sử ứng dụng Spark và trình duyệt soi từng khối dữ liệu 64 MB trên HDFS.")
+    add_bullet(doc, "Phân hệ Kiểm chứng ML và dữ liệu WESAD: ", "Hiển thị bảng đối chứng mô hình trước và sau khi nén, biểu đồ phân cụm K-Means chiếu PCA 2D và chuỗi thời gian 1 Hz cho từng đối tượng từ S2 đến S17.")
+    add_bullet(doc, "Phân hệ Giám sát Stress: ", "Phát lại luồng cảm biến của ba đối tượng kiểm thử S15, S16 và S17 để đối chiếu xác suất dự đoán với nhãn căng thẳng thực tế, kết hợp bộ mô phỏng 6 thông số Empatica E4.")
 
     # ==========================================================
-    # CHƯƠNG 6: PHÂN CÔNG NHÓM & KẾT LUẬN
+    # CHƯƠNG 6
     # ==========================================================
     add_heading(doc, "CHƯƠNG 6. PHÂN CÔNG NHÓM VÀ KẾT LUẬN", level=1)
 
-    add_heading(doc, "6.1. Bảng phân công phối hợp làm việc nhóm", level=2)
+    add_heading(doc, "6.1. Bảng phân công nhiệm vụ các thành viên", level=2)
     add_styled_table(
         doc,
-        ["Thành viên", "MSSV", "Phạm vi thực hiện GĐ2", "Tỷ trọng"],
+        ["Thành viên", "MSSV", "Nội dung công việc giai đoạn 2", "Tỷ trọng"],
         [
-            ["Đào Thanh Trọng", "2001230991", "Dựng cụm Docker Hadoop/Spark; trích xuất 7.03M dòng WESAD; triển khai benchmark 5 định dạng nén, kiểm chứng toán học bảo toàn sóng 700 Hz & test chịu lỗi HDFS.", "34%"],
-            ["Lê Cường Quốc", "2001230739", "Xây dựng Spark Parallel ETL (Sliding Window 60s/10s), 5 thực nghiệm xử lý song song (Scaling, Pruning, Caching, Broadcast Join, Shuffle), Catalyst Plans & kiểm chứng Spark MLlib.", "33%"],
-            ["Võ Nguyễn Khánh Quỳnh", "2001230750", "Thiết kế & hoàn thiện ứng dụng Web Dashboard 5 phân hệ (tích hợp WebHDFS/Spark API & Kính hiển vi ECG 700 Hz); biên soạn Báo cáo Word, Slide thuyết trình và kịch bản Demo.", "33%"],
+            ["Đào Thanh Trọng", "2001230991", "Dựng cụm Docker Hadoop và Spark, trích xuất 7,035,076 dòng WESAD, triển khai thực nghiệm 5 định dạng nén, kiểm chứng bảo toàn sóng 700 Hz và kiểm thử chịu lỗi HDFS.", "34%"],
+            ["Lê Cường Quốc", "2001230739", "Xây dựng quy trình Spark ETL cửa sổ trượt 60 giây, thực hiện 5 thí nghiệm xử lý song song, phân tích Catalyst Plan và kiểm chứng mô hình Spark MLlib.", "33%"],
+            ["Võ Nguyễn Khánh Quỳnh", "2001230750", "Thiết kế giao diện web trực quan 5 phân hệ tích hợp API sống WebHDFS và Spark, tổng hợp báo cáo Word, thiết kế slide thuyết trình và kịch bản trình diễn.", "33%"],
         ],
         col_widths=[3.6, 2.5, 8.2, 1.7],
     )
@@ -800,13 +873,18 @@ ReadSchema: struct<time_sec:float,label:tinyint,w_eda:float,c_ecg:float>
     add_heading(doc, "6.2. Kết luận và hướng phát triển", level=2)
     add_p(
         doc,
-        "Đồ án đã hoàn thành trọn vẹn hai yêu cầu kỹ thuật cốt lõi của môn Dữ liệu lớn trên tập dữ liệu thật WESAD (16.43 GB / 7.03 triệu dòng): (1) chứng minh nén hướng cột Parquet + Zstd giảm tới 84.7% dung lượng (6.52x) mà bảo toàn 100% hình thái sóng 700 Hz (RMSE = 0.0, PRD = 0.0%, r = 1.0) vượt trội hoàn toàn so với nén dòng Gzip không splittable và downsampling thô 4 Hz; (2) chứng minh hiệu quả xử lý song song của cụm Hadoop HDFS + Apache Spark tăng tốc tới 13.2x so với Pandas đơn luồng, tối ưu Partition Pruning (3.21x), Caching (3.92x), Broadcast Join (1.92x) và chịu lỗi mất DataNode với 0% mất mát dữ liệu. Hướng mở rộng tiếp theo là tích hợp Apache Kafka + Spark Structured Streaming để xử lý tín hiệu đeo tay thời gian thực theo luồng liên tục.",
+        f"Hệ thống đã giải quyết trọn vẹn hai bài toán cốt lõi của học phần Dữ liệu lớn trên tập dữ liệu thực tế WESAD dung lượng {disk['total_gb']} GB với {total_rows:,} bản ghi đã xử lý. Về kỹ thuật nén bảo toàn bản chất dữ liệu, lưu trữ hướng cột Parquet kết hợp Zstd đạt tỷ lệ nén {r700_zstd['compression_ratio']:.2f} lần, tiết kiệm {r700_zstd['space_saving_pct']:.2f}% dung lượng trên tập 700 Hz, giữ nguyên {r700_zstd['input_partitions']} phân vùng đọc song song và đạt sai số tái tạo RMSE bằng 0.0000000 cùng hệ số tương quan bằng 1.000000. Về kỹ thuật xử lý song song, cụm Hadoop HDFS và Apache Spark đạt tốc độ xử lý cửa sổ trượt nhanh hơn Pandas đơn luồng {warm_sp:.1f} lần ở trạng thái ấm với 16 phân vùng shuffle, tăng tốc {pp['speedup_x']:.2f} lần nhờ Partition Pruning, {cc['warm_speedup_x']:.2f} lần nhờ In-Memory Caching, {jn['speedup_x']:.2f} lần nhờ BroadcastHashJoin và đảm bảo mất 0% dữ liệu khi tắt đột ngột một DataNode. Trong giai đoạn phát triển tiếp theo, hệ thống có thể mở rộng tích hợp Apache Kafka và Spark Structured Streaming để xử lý dòng tín hiệu cảm biến thời gian thực.",
         indent=1.0,
     )
 
     out_docx = DOC_DIR / "BaoCao_GD2_BigData_WESAD.docx"
-    doc.save(out_docx)
-    print(f"[OK] Saved complete Word report -> {out_docx} ({out_docx.stat().st_size / 1024:.1f} KB)")
+    try:
+        doc.save(out_docx)
+    except PermissionError:
+        out_docx = DOC_DIR / "BaoCao_GD2_BigData_WESAD_v2.docx"
+        doc.save(out_docx)
+    print(f"[OK] Đã lưu báo cáo Word đã làm sạch tại {out_docx} ({out_docx.stat().st_size / 1024:.1f} KB)")
+    return out_docx
 
 
 def main():
@@ -816,9 +894,10 @@ def main():
     eda = load_json("eda_summary.json")
     ml = load_json("ml_validation.json")
     ing = load_json("ingestion_summary.json")
+    disk = measure_real_wesad_disk()
 
-    generate_figures(comp, fid, pb, ml)
-    build_word_report(comp, fid, pb, eda, ml, ing)
+    generate_figures(comp, fid, pb, ml, disk, ing)
+    build_word_report(comp, fid, pb, eda, ml, ing, disk)
 
 
 if __name__ == "__main__":
