@@ -1,0 +1,180 @@
+services:
+  # ============================================================
+  # 1. HADOOP HDFS CLUSTER (1 NameNode + 2 DataNodes, replication=2)
+  # ============================================================
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: wesad-namenode
+    hostname: namenode
+    restart: unless-stopped
+    ports:
+      - "9870:9870"   # HDFS NameNode Web UI
+      - "9000:9000"   # HDFS RPC Port
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+      - ./data:/opt/data
+      - ./output:/opt/output
+      - ./WESAD:/opt/wesad:ro
+    env_file:
+      - ./hadoop.env
+    networks:
+      - bigdata-net
+
+  datanode1:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: wesad-datanode1
+    hostname: datanode1
+    restart: unless-stopped
+    depends_on:
+      - namenode
+    ports:
+      - "9864:9864"   # DataNode 1 Web UI
+    volumes:
+      - hadoop_datanode1:/hadoop/dfs/data
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - bigdata-net
+
+  datanode2:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: wesad-datanode2
+    hostname: datanode2
+    restart: unless-stopped
+    depends_on:
+      - namenode
+    ports:
+      - "9865:9864"   # DataNode 2 Web UI
+    volumes:
+      - hadoop_datanode2:/hadoop/dfs/data
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - bigdata-net
+
+  # ============================================================
+  # 2. APACHE SPARK CLUSTER (1 Master + 2 Workers = 4 Cores, 4 GB)
+  # ============================================================
+  spark-master:
+    build:
+      context: ./docker/spark
+    image: wesad-gd2-spark:3.5.1
+    container_name: wesad-spark-master
+    hostname: spark-master
+    restart: unless-stopped
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.master.Master
+      - --host
+      - spark-master
+      - --port
+      - "7077"
+      - --webui-port
+      - "8080"
+    ports:
+      - "8080:8080"   # Spark Master Web UI
+      - "7077:7077"   # Spark Master RPC
+      - "4040:4040"   # Spark Driver / Stages / DAG UI
+    environment:
+      - SPARK_MASTER_HOST=spark-master
+      - SPARK_NO_DAEMONIZE=true
+      - HDFS_NAMENODE=hdfs://namenode:9000
+    volumes:
+      - ./:/opt/workspace
+    depends_on:
+      - namenode
+    networks:
+      - bigdata-net
+
+  spark-worker-1:
+    build:
+      context: ./docker/spark
+    image: wesad-gd2-spark:3.5.1
+    container_name: wesad-spark-worker-1
+    hostname: spark-worker-1
+    restart: unless-stopped
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.worker.Worker
+      - spark://spark-master:7077
+      - --cores
+      - "2"
+      - --memory
+      - "2g"
+      - --webui-port
+      - "8081"
+    ports:
+      - "8081:8081"   # Spark Worker 1 Web UI
+    environment:
+      - SPARK_NO_DAEMONIZE=true
+    volumes:
+      - ./:/opt/workspace
+    depends_on:
+      - spark-master
+    networks:
+      - bigdata-net
+
+  spark-worker-2:
+    build:
+      context: ./docker/spark
+    image: wesad-gd2-spark:3.5.1
+    container_name: wesad-spark-worker-2
+    hostname: spark-worker-2
+    restart: unless-stopped
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.worker.Worker
+      - spark://spark-master:7077
+      - --cores
+      - "2"
+      - --memory
+      - "2g"
+      - --webui-port
+      - "8082"
+    ports:
+      - "8082:8082"   # Spark Worker 2 Web UI
+    environment:
+      - SPARK_NO_DAEMONIZE=true
+    volumes:
+      - ./:/opt/workspace
+    depends_on:
+      - spark-master
+    networks:
+      - bigdata-net
+
+  # ============================================================
+  # 3. STREAMLIT DASHBOARD (BIG DATA BENCHMARK & HEALTH DEMO)
+  # ============================================================
+  dashboard:
+    build:
+      context: ./docker/app
+    image: wesad-gd2-dashboard:latest
+    container_name: wesad-dashboard
+    hostname: dashboard
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    environment:
+      - WEBHDFS_URL=http://namenode:9870
+      - SPARK_MASTER_UI=http://spark-master:8080
+      - OUTPUT_DIR=/opt/workspace/output
+    volumes:
+      - ./:/opt/workspace
+    depends_on:
+      - namenode
+      - spark-master
+    networks:
+      - bigdata-net
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode1:
+  hadoop_datanode2:
+
+networks:
+  bigdata-net:
+    driver: bridge

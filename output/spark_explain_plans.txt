@@ -1,0 +1,246 @@
+==============================================================================
+PLAN 1: Partition Pruning (subject_id='S2') + Predicate Pushdown (label=2) + Column Pruning (4/19 cols)
+==============================================================================
+== Physical Plan ==
+* Project (4)
++- * Filter (3)
+   +- * ColumnarToRow (2)
+      +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [5]: [time_sec#0, label#1, w_eda#4, c_ecg#9, subject_id#18]
+Batched: true
+Location: InMemoryFileIndex [hdfs://namenode:9000/wesad/silver/sensor_32hz_opt]
+PartitionFilters: [isnotnull(subject_id#18), (subject_id#18 = S2)]
+PushedFilters: [IsNotNull(label), EqualTo(label,2)]
+ReadSchema: struct<time_sec:float,label:tinyint,w_eda:float,c_ecg:float>
+
+(2) ColumnarToRow [codegen id : 1]
+Input [5]: [time_sec#0, label#1, w_eda#4, c_ecg#9, subject_id#18]
+
+(3) Filter [codegen id : 1]
+Input [5]: [time_sec#0, label#1, w_eda#4, c_ecg#9, subject_id#18]
+Condition : (isnotnull(label#1) AND (label#1 = 2))
+
+(4) Project [codegen id : 1]
+Output [4]: [subject_id#18, time_sec#0, w_eda#4, c_ecg#9]
+Input [5]: [time_sec#0, label#1, w_eda#4, c_ecg#9, subject_id#18]
+
+
+
+
+==============================================================================
+PLAN 2: BroadcastHashJoin (Zero-Shuffle Join with Subjects Metadata)
+==============================================================================
+== Physical Plan ==
+AdaptiveSparkPlan (9)
++- Project (8)
+   +- BroadcastHashJoin LeftOuter BuildRight (7)
+      :- Project (3)
+      :  +- Filter (2)
+      :     +- Scan parquet  (1)
+      +- BroadcastExchange (6)
+         +- Filter (5)
+            +- Scan csv  (4)
+
+
+(1) Scan parquet 
+Output [19]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18]
+Batched: true
+Location: InMemoryFileIndex [hdfs://namenode:9000/wesad/silver/sensor_32hz_opt]
+PushedFilters: [IsNotNull(w_temp), IsNotNull(w_eda), In(label, [1,2,3,4]), GreaterThanOrEqual(w_temp,20.0), LessThanOrEqual(w_temp,45.0), GreaterThanOrEqual(w_eda,0.0)]
+ReadSchema: struct<time_sec:float,label:tinyint,w_bvp:float,w_bvp_std:float,w_eda:float,w_temp:float,w_acc_x:tinyint,w_acc_y:tinyint,w_acc_z:tinyint,c_ecg:float,c_ecg_std:float,c_eda:float,c_emg:float,c_resp:float,c_temp:float,c_acc_x:float,c_acc_y:float,c_acc_z:float>
+
+(2) Filter
+Input [19]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18]
+Condition : ((((((isnotnull(w_temp#5) AND isnotnull(w_eda#4)) AND label#1 IN (1,2,3,4)) AND atleastnnonnulls(6, w_eda#4, w_temp#5, w_bvp#2, w_acc_x#6, w_acc_y#7, w_acc_z#8)) AND (w_temp#5 >= 20.0)) AND (w_temp#5 <= 45.0)) AND (w_eda#4 >= 0.0))
+
+(3) Project
+Output [24]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18, CASE WHEN (label#1 = 1) THEN Baseline WHEN (label#1 = 2) THEN Stress WHEN (label#1 = 3) THEN Amusement WHEN (label#1 = 4) THEN Meditation ELSE Other END AS state_name#97, CASE WHEN (label#1 = 2) THEN 1 ELSE 0 END AS is_stress#118, SQRT(((POWER(cast(w_acc_x#6 as double), 2.0) + POWER(cast(w_acc_y#7 as double), 2.0)) + POWER(cast(w_acc_z#8 as double), 2.0))) AS w_acc_mag#140, SQRT(((POWER(cast(c_acc_x#15 as double), 2.0) + POWER(cast(c_acc_y#16 as double), 2.0)) + POWER(cast(c_acc_z#17 as double), 2.0))) AS c_acc_mag#163, cast(FLOOR(cast(time_sec#0 as double)) as int) AS sec_bucket#187]
+Input [19]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18]
+
+(4) Scan csv 
+Output [4]: [subject_id#55, age#56, bmi#59, gender#60]
+Batched: false
+Location: InMemoryFileIndex [hdfs://namenode:9000/wesad/bronze/metadata/subjects_metadata.csv]
+PushedFilters: [IsNotNull(subject_id)]
+ReadSchema: struct<subject_id:string,age:int,bmi:double,gender:string>
+
+(5) Filter
+Input [4]: [subject_id#55, age#56, bmi#59, gender#60]
+Condition : isnotnull(subject_id#55)
+
+(6) BroadcastExchange
+Input [4]: [subject_id#55, age#56, bmi#59, gender#60]
+Arguments: HashedRelationBroadcastMode(List(input[0, string, false]),false), [plan_id=60]
+
+(7) BroadcastHashJoin
+Left keys [1]: [subject_id#18]
+Right keys [1]: [subject_id#55]
+Join type: LeftOuter
+Join condition: None
+
+(8) Project
+Output [27]: [subject_id#18, time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, state_name#97, is_stress#118, w_acc_mag#140, c_acc_mag#163, sec_bucket#187, age#56, bmi#59, gender#60]
+Input [28]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18, state_name#97, is_stress#118, w_acc_mag#140, c_acc_mag#163, sec_bucket#187, subject_id#55, age#56, bmi#59, gender#60]
+
+(9) AdaptiveSparkPlan
+Output [27]: [subject_id#18, time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, state_name#97, is_stress#118, w_acc_mag#140, c_acc_mag#163, sec_bucket#187, age#56, bmi#59, gender#60]
+Arguments: isFinalPlan=false
+
+
+
+
+==============================================================================
+PLAN 3: Distributed Sliding Window 60s/10s Aggregation (Explode + HashAggregate)
+==============================================================================
+== Physical Plan ==
+AdaptiveSparkPlan (22)
++- Project (21)
+   +- Project (20)
+      +- Filter (19)
+         +- ObjectHashAggregate (18)
+            +- Exchange (17)
+               +- ObjectHashAggregate (16)
+                  +- Project (15)
+                     +- Generate (14)
+                        +- Project (13)
+                           +- Project (12)
+                              +- InMemoryTableScan (1)
+                                    +- InMemoryRelation (2)
+                                          +- AdaptiveSparkPlan (11)
+                                             +- Project (10)
+                                                +- BroadcastHashJoin LeftOuter BuildRight (9)
+                                                   :- Project (5)
+                                                   :  +- Filter (4)
+                                                   :     +- Scan parquet  (3)
+                                                   +- BroadcastExchange (8)
+                                                      +- Filter (7)
+                                                         +- Scan csv  (6)
+
+
+(1) InMemoryTableScan
+Output [18]: [age#56, bmi#59, c_acc_mag#163, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, gender#60, is_stress#118, label#1, subject_id#18, time_sec#0, w_acc_mag#140, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5]
+Arguments: [age#56, bmi#59, c_acc_mag#163, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, gender#60, is_stress#118, label#1, subject_id#18, time_sec#0, w_acc_mag#140, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5]
+
+(2) InMemoryRelation
+Arguments: [subject_id#18, time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, state_name#97, is_stress#118, w_acc_mag#140, c_acc_mag#163, sec_bucket#187, ... 3 more fields], CachedRDDBuilder(org.apache.spark.sql.execution.columnar.DefaultCachedBatchSerializer@34ce763a,StorageLevel(disk, memory, 1 replicas),AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(2) Project [subject_id#18, time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, state_name#97, is_stress#118, w_acc_mag#140, c_acc_mag#163, sec_bucket#187, ... 3 more fields]
+   +- *(2) BroadcastHashJoin [subject_id#18], [subject_id#55], LeftOuter, BuildRight, false
+      :- *(2) Project [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18, CASE WHEN (label#1 = 1) THEN Baseline WHEN (label#1 = 2) THEN Stress WHEN (label#1 = 3) THEN Amusement WHEN (label#1 = 4) THEN Meditation ELSE Other END AS state_name#97, CASE WHEN (label#1 = 2) THEN 1 ELSE 0 END AS is_stress#118, SQRT(((POWER(cast(w_acc_x#6 as double), 2.0) + POWER(cast(w_acc_y#7 as double), 2.0)) + POWER(cast(w_acc_z#8 as double), 2.0))) AS w_acc_mag#140, SQRT(((POWER(cast(c_acc_x#15 as double), 2.0) + POWER(cast(c_acc_y#16 as double), 2.0)) + POWER(cast(c_acc_z#17 as double), 2.0))) AS c_acc_mag#163, cast(FLOOR(cast(time_sec#0 as double)) as int) AS sec_bucket#187]
+      :  +- *(2) Filter ((((((isnotnull(w_temp#5) AND isnotnull(w_eda#4)) AND label#1 IN (1,2,3,4)) AND atleastnnonnulls(6, w_eda#4, w_temp#5, w_bvp#2, w_acc_x#6, w_acc_y#7, w_acc_z#8)) AND (w_temp#5 >= 20.0)) AND (w_temp#5 <= 45.0)) AND (w_eda#4 >= 0.0))
+      :     +- *(2) ColumnarToRow
+      :        +- FileScan parquet [time_sec#0,label#1,w_bvp#2,w_bvp_std#3,w_eda#4,w_temp#5,w_acc_x#6,w_acc_y#7,w_acc_z#8,c_ecg#9,c_ecg_std#10,c_eda#11,c_emg#12,c_resp#13,c_temp#14,c_acc_x#15,c_acc_y#16,c_acc_z#17,subject_id#18] Batched: true, DataFilters: [isnotnull(w_temp#5), isnotnull(w_eda#4), label#1 IN (1,2,3,4), atleastnnonnulls(6, w_eda#4, w_te..., Format: Parquet, Location: InMemoryFileIndex(1 paths)[hdfs://namenode:9000/wesad/silver/sensor_32hz_opt], PartitionFilters: [], PushedFilters: [IsNotNull(w_temp), IsNotNull(w_eda), In(label, [1,2,3,4]), GreaterThanOrEqual(w_temp,20.0), Less..., ReadSchema: struct<time_sec:float,label:tinyint,w_bvp:float,w_bvp_std:float,w_eda:float,w_temp:float,w_acc_x:...
+      +- BroadcastQueryStage 0
+         +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, string, false]),false), [plan_id=126]
+            +- *(1) Filter isnotnull(subject_id#55)
+               +- FileScan csv [subject_id#55,age#56,bmi#59,gender#60] Batched: false, DataFilters: [isnotnull(subject_id#55)], Format: CSV, Location: InMemoryFileIndex(1 paths)[hdfs://namenode:9000/wesad/bronze/metadata/subjects_metadata.csv], PartitionFilters: [], PushedFilters: [IsNotNull(subject_id)], ReadSchema: struct<subject_id:string,age:int,bmi:double,gender:string>
++- == Initial Plan ==
+   Project [subject_id#18, time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, state_name#97, is_stress#118, w_acc_mag#140, c_acc_mag#163, sec_bucket#187, ... 3 more fields]
+   +- BroadcastHashJoin [subject_id#18], [subject_id#55], LeftOuter, BuildRight, false
+      :- Project [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18, CASE WHEN (label#1 = 1) THEN Baseline WHEN (label#1 = 2) THEN Stress WHEN (label#1 = 3) THEN Amusement WHEN (label#1 = 4) THEN Meditation ELSE Other END AS state_name#97, CASE WHEN (label#1 = 2) THEN 1 ELSE 0 END AS is_stress#118, SQRT(((POWER(cast(w_acc_x#6 as double), 2.0) + POWER(cast(w_acc_y#7 as double), 2.0)) + POWER(cast(w_acc_z#8 as double), 2.0))) AS w_acc_mag#140, SQRT(((POWER(cast(c_acc_x#15 as double), 2.0) + POWER(cast(c_acc_y#16 as double), 2.0)) + POWER(cast(c_acc_z#17 as double), 2.0))) AS c_acc_mag#163, cast(FLOOR(cast(time_sec#0 as double)) as int) AS sec_bucket#187]
+      :  +- Filter ((((((isnotnull(w_temp#5) AND isnotnull(w_eda#4)) AND label#1 IN (1,2,3,4)) AND atleastnnonnulls(6, w_eda#4, w_temp#5, w_bvp#2, w_acc_x#6, w_acc_y#7, w_acc_z#8)) AND (w_temp#5 >= 20.0)) AND (w_temp#5 <= 45.0)) AND (w_eda#4 >= 0.0))
+      :     +- FileScan parquet [time_sec#0,label#1,w_bvp#2,w_bvp_std#3,w_eda#4,w_temp#5,w_acc_x#6,w_acc_y#7,w_acc_z#8,c_ecg#9,c_ecg_std#10,c_eda#11,c_emg#12,c_resp#13,c_temp#14,c_acc_x#15,c_acc_y#16,c_acc_z#17,subject_id#18] Batched: true, DataFilters: [isnotnull(w_temp#5), isnotnull(w_eda#4), label#1 IN (1,2,3,4), atleastnnonnulls(6, w_eda#4, w_te..., Format: Parquet, Location: InMemoryFileIndex(1 paths)[hdfs://namenode:9000/wesad/silver/sensor_32hz_opt], PartitionFilters: [], PushedFilters: [IsNotNull(w_temp), IsNotNull(w_eda), In(label, [1,2,3,4]), GreaterThanOrEqual(w_temp,20.0), Less..., ReadSchema: struct<time_sec:float,label:tinyint,w_bvp:float,w_bvp_std:float,w_eda:float,w_temp:float,w_acc_x:...
+      +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, string, false]),false), [plan_id=89]
+         +- Filter isnotnull(subject_id#55)
+            +- FileScan csv [subject_id#55,age#56,bmi#59,gender#60] Batched: false, DataFilters: [isnotnull(subject_id#55)], Format: CSV, Location: InMemoryFileIndex(1 paths)[hdfs://namenode:9000/wesad/bronze/metadata/subjects_metadata.csv], PartitionFilters: [], PushedFilters: [IsNotNull(subject_id)], ReadSchema: struct<subject_id:string,age:int,bmi:double,gender:string>
+,None)
+
+(3) Scan parquet 
+Output [19]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18]
+Batched: true
+Location: InMemoryFileIndex [hdfs://namenode:9000/wesad/silver/sensor_32hz_opt]
+PushedFilters: [IsNotNull(w_temp), IsNotNull(w_eda), In(label, [1,2,3,4]), GreaterThanOrEqual(w_temp,20.0), LessThanOrEqual(w_temp,45.0), GreaterThanOrEqual(w_eda,0.0)]
+ReadSchema: struct<time_sec:float,label:tinyint,w_bvp:float,w_bvp_std:float,w_eda:float,w_temp:float,w_acc_x:tinyint,w_acc_y:tinyint,w_acc_z:tinyint,c_ecg:float,c_ecg_std:float,c_eda:float,c_emg:float,c_resp:float,c_temp:float,c_acc_x:float,c_acc_y:float,c_acc_z:float>
+
+(4) Filter
+Input [19]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18]
+Condition : ((((((isnotnull(w_temp#5) AND isnotnull(w_eda#4)) AND label#1 IN (1,2,3,4)) AND atleastnnonnulls(6, w_eda#4, w_temp#5, w_bvp#2, w_acc_x#6, w_acc_y#7, w_acc_z#8)) AND (w_temp#5 >= 20.0)) AND (w_temp#5 <= 45.0)) AND (w_eda#4 >= 0.0))
+
+(5) Project
+Output [24]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18, CASE WHEN (label#1 = 1) THEN Baseline WHEN (label#1 = 2) THEN Stress WHEN (label#1 = 3) THEN Amusement WHEN (label#1 = 4) THEN Meditation ELSE Other END AS state_name#97, CASE WHEN (label#1 = 2) THEN 1 ELSE 0 END AS is_stress#118, SQRT(((POWER(cast(w_acc_x#6 as double), 2.0) + POWER(cast(w_acc_y#7 as double), 2.0)) + POWER(cast(w_acc_z#8 as double), 2.0))) AS w_acc_mag#140, SQRT(((POWER(cast(c_acc_x#15 as double), 2.0) + POWER(cast(c_acc_y#16 as double), 2.0)) + POWER(cast(c_acc_z#17 as double), 2.0))) AS c_acc_mag#163, cast(FLOOR(cast(time_sec#0 as double)) as int) AS sec_bucket#187]
+Input [19]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18]
+
+(6) Scan csv 
+Output [4]: [subject_id#55, age#56, bmi#59, gender#60]
+Batched: false
+Location: InMemoryFileIndex [hdfs://namenode:9000/wesad/bronze/metadata/subjects_metadata.csv]
+PushedFilters: [IsNotNull(subject_id)]
+ReadSchema: struct<subject_id:string,age:int,bmi:double,gender:string>
+
+(7) Filter
+Input [4]: [subject_id#55, age#56, bmi#59, gender#60]
+Condition : isnotnull(subject_id#55)
+
+(8) BroadcastExchange
+Input [4]: [subject_id#55, age#56, bmi#59, gender#60]
+Arguments: HashedRelationBroadcastMode(List(input[0, string, false]),false), [plan_id=230]
+
+(9) BroadcastHashJoin
+Left keys [1]: [subject_id#18]
+Right keys [1]: [subject_id#55]
+Join type: LeftOuter
+Join condition: None
+
+(10) Project
+Output [27]: [subject_id#18, time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, state_name#97, is_stress#118, w_acc_mag#140, c_acc_mag#163, sec_bucket#187, age#56, bmi#59, gender#60]
+Input [28]: [time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, subject_id#18, state_name#97, is_stress#118, w_acc_mag#140, c_acc_mag#163, sec_bucket#187, subject_id#55, age#56, bmi#59, gender#60]
+
+(11) AdaptiveSparkPlan
+Output [27]: [subject_id#18, time_sec#0, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, w_acc_x#6, w_acc_y#7, w_acc_z#8, c_ecg#9, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, c_acc_x#15, c_acc_y#16, c_acc_z#17, state_name#97, is_stress#118, w_acc_mag#140, c_acc_mag#163, sec_bucket#187, age#56, bmi#59, gender#60]
+Arguments: isFinalPlan=false
+
+(12) Project
+Output [18]: [subject_id#18, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, is_stress#118, w_acc_mag#140, c_acc_mag#163, age#56, bmi#59, gender#60, cast(FLOOR((cast(time_sec#0 as double) / 10.0)) as int) AS max_w#1090]
+Input [18]: [age#56, bmi#59, c_acc_mag#163, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, gender#60, is_stress#118, label#1, subject_id#18, time_sec#0, w_acc_mag#140, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5]
+
+(13) Project
+Output [19]: [subject_id#18, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, is_stress#118, w_acc_mag#140, c_acc_mag#163, age#56, bmi#59, gender#60, max_w#1090, greatest(0, (max_w#1090 - 5)) AS min_w#1119]
+Input [18]: [subject_id#18, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, is_stress#118, w_acc_mag#140, c_acc_mag#163, age#56, bmi#59, gender#60, max_w#1090]
+
+(14) Generate
+Input [19]: [subject_id#18, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, is_stress#118, w_acc_mag#140, c_acc_mag#163, age#56, bmi#59, gender#60, max_w#1090, min_w#1119]
+Arguments: explode(sequence(min_w#1119, max_w#1090, None, Some(Etc/UTC))), [subject_id#18, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, is_stress#118, w_acc_mag#140, c_acc_mag#163, age#56, bmi#59, gender#60], false, [window_id#1150]
+
+(15) Project
+Output [19]: [subject_id#18, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, is_stress#118, w_acc_mag#140, c_acc_mag#163, age#56, bmi#59, gender#60, window_id#1150, (window_id#1150 * 10) AS window_start_sec#1181]
+Input [18]: [subject_id#18, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, is_stress#118, w_acc_mag#140, c_acc_mag#163, age#56, bmi#59, gender#60, window_id#1150]
+
+(16) ObjectHashAggregate
+Input [19]: [subject_id#18, label#1, w_bvp#2, w_bvp_std#3, w_eda#4, w_temp#5, c_ecg_std#10, c_eda#11, c_emg#12, c_resp#13, c_temp#14, is_stress#118, w_acc_mag#140, c_acc_mag#163, age#56, bmi#59, gender#60, window_id#1150, window_start_sec#1181]
+Keys [6]: [subject_id#18, window_id#1150, window_start_sec#1181, age#56, knownfloatingpointnormalized(normalizenanandzero(bmi#59)) AS bmi#59, gender#60]
+Functions [27]: [partial_count(1), partial_avg(is_stress#118), partial_percentile_approx(label#1, 0.5, 10000, 0, 0), partial_avg(w_eda#4), partial_stddev(cast(w_eda#4 as double)), partial_min(w_eda#4), partial_max(w_eda#4), partial_avg(w_bvp#2), partial_stddev(cast(w_bvp#2 as double)), partial_avg(w_bvp_std#3), partial_avg(POWER(cast(w_bvp#2 as double), 2.0)), partial_max(w_bvp#2), partial_min(w_bvp#2), partial_avg(w_temp#5), partial_stddev(cast(w_temp#5 as double)), partial_max(w_temp#5), partial_min(w_temp#5), partial_avg(w_acc_mag#140), partial_stddev(w_acc_mag#140), partial_max(w_acc_mag#140), partial_avg(c_eda#11), partial_stddev(cast(c_eda#11 as double)), partial_avg(c_ecg_std#10), partial_stddev(cast(c_resp#13 as double)), partial_avg(c_emg#12), partial_avg(c_temp#14), partial_stddev(c_acc_mag#163)]
+Aggregate Attributes [52]: [count#2175L, sum#2176, count#2177L, buf#2178, sum#2179, count#2180L, n#1397, avg#1398, m2#1399, min#2181, max#2182, sum#2183, count#2184L, n#1405, avg#1406, m2#1407, sum#2185, count#2186L, sum#2187, count#2188L, max#2189, min#2190, sum#2191, count#2192L, n#1413, avg#1414, m2#1415, max#2193, min#2194, sum#2195, count#2196L, n#1321, avg#1322, m2#1323, max#2197, sum#2198, count#2199L, n#1421, avg#1422, m2#1423, sum#2200, count#2201L, n#1429, avg#1430, m2#1431, sum#2202, count#2203L, sum#2204, count#2205L, n#1348, avg#1349, m2#1350]
+Results [58]: [subject_id#18, window_id#1150, window_start_sec#1181, age#56, bmi#59, gender#60, count#2206L, sum#2207, count#2208L, buf#2209, sum#2210, count#2211L, n#1402, avg#1403, m2#1404, min#2212, max#2213, sum#2214, count#2215L, n#1410, avg#1411, m2#1412, sum#2216, count#2217L, sum#2218, count#2219L, max#2220, min#2221, sum#2222, count#2223L, n#1418, avg#1419, m2#1420, max#2224, min#2225, sum#2226, count#2227L, n#1326, avg#1327, m2#1328, max#2228, sum#2229, count#2230L, n#1426, avg#1427, m2#1428, sum#2231, count#2232L, n#1434, avg#1435, m2#1436, sum#2233, count#2234L, sum#2235, count#2236L, n#1353, avg#1354, m2#1355]
+
+(17) Exchange
+Input [58]: [subject_id#18, window_id#1150, window_start_sec#1181, age#56, bmi#59, gender#60, count#2206L, sum#2207, count#2208L, buf#2209, sum#2210, count#2211L, n#1402, avg#1403, m2#1404, min#2212, max#2213, sum#2214, count#2215L, n#1410, avg#1411, m2#1412, sum#2216, count#2217L, sum#2218, count#2219L, max#2220, min#2221, sum#2222, count#2223L, n#1418, avg#1419, m2#1420, max#2224, min#2225, sum#2226, count#2227L, n#1326, avg#1327, m2#1328, max#2228, sum#2229, count#2230L, n#1426, avg#1427, m2#1428, sum#2231, count#2232L, n#1434, avg#1435, m2#1436, sum#2233, count#2234L, sum#2235, count#2236L, n#1353, avg#1354, m2#1355]
+Arguments: hashpartitioning(subject_id#18, window_id#1150, window_start_sec#1181, age#56, bmi#59, gender#60, 8), ENSURE_REQUIREMENTS, [plan_id=222]
+
+(18) ObjectHashAggregate
+Input [58]: [subject_id#18, window_id#1150, window_start_sec#1181, age#56, bmi#59, gender#60, count#2206L, sum#2207, count#2208L, buf#2209, sum#2210, count#2211L, n#1402, avg#1403, m2#1404, min#2212, max#2213, sum#2214, count#2215L, n#1410, avg#1411, m2#1412, sum#2216, count#2217L, sum#2218, count#2219L, max#2220, min#2221, sum#2222, count#2223L, n#1418, avg#1419, m2#1420, max#2224, min#2225, sum#2226, count#2227L, n#1326, avg#1327, m2#1328, max#2228, sum#2229, count#2230L, n#1426, avg#1427, m2#1428, sum#2231, count#2232L, n#1434, avg#1435, m2#1436, sum#2233, count#2234L, sum#2235, count#2236L, n#1353, avg#1354, m2#1355]
+Keys [6]: [subject_id#18, window_id#1150, window_start_sec#1181, age#56, bmi#59, gender#60]
+Functions [27]: [count(1), avg(is_stress#118), percentile_approx(label#1, 0.5, 10000, 0, 0), avg(w_eda#4), stddev(cast(w_eda#4 as double)), min(w_eda#4), max(w_eda#4), avg(w_bvp#2), stddev(cast(w_bvp#2 as double)), avg(w_bvp_std#3), avg(POWER(cast(w_bvp#2 as double), 2.0)), max(w_bvp#2), min(w_bvp#2), avg(w_temp#5), stddev(cast(w_temp#5 as double)), max(w_temp#5), min(w_temp#5), avg(w_acc_mag#140), stddev(w_acc_mag#140), max(w_acc_mag#140), avg(c_eda#11), stddev(cast(c_eda#11 as double)), avg(c_ecg_std#10), stddev(cast(c_resp#13 as double)), avg(c_emg#12), avg(c_temp#14), stddev(c_acc_mag#163)]
+Aggregate Attributes [27]: [count(1)#1244L, avg(is_stress#118)#1246, percentile_approx(label#1, 0.5, 10000, 0, 0)#1293, avg(w_eda#4)#1251, stddev(cast(w_eda#4 as double))#1302, min(w_eda#4)#1254, max(w_eda#4)#1256, avg(w_bvp#2)#1261, stddev(cast(w_bvp#2 as double))#1311, avg(w_bvp_std#3)#1264, avg(POWER(cast(w_bvp#2 as double), 2.0))#1266, max(w_bvp#2)#1268, min(w_bvp#2)#1269, avg(w_temp#5)#1271, stddev(cast(w_temp#5 as double))#1320, max(w_temp#5)#1274, min(w_temp#5)#1275, avg(w_acc_mag#140)#1277, stddev(w_acc_mag#140)#1329, max(w_acc_mag#140)#1280, avg(c_eda#11)#1282, stddev(cast(c_eda#11 as double))#1338, avg(c_ecg_std#10)#1285, stddev(cast(c_resp#13 as double))#1347, avg(c_emg#12)#1288, avg(c_temp#14)#1290, stddev(c_acc_mag#163)#1356]
+Results [33]: [subject_id#18, window_id#1150, window_start_sec#1181, age#56, bmi#59, gender#60, count(1)#1244L AS sample_count#1245L, cast(round(avg(is_stress#118)#1246, 0) as int) AS is_stress#1247, avg(is_stress#118)#1246 AS stress_ratio#1249, cast(percentile_approx(label#1, 0.5, 10000, 0, 0)#1293 as int) AS label#1250, avg(w_eda#4)#1251 AS w_eda_mean#1252, stddev(cast(w_eda#4 as double))#1302 AS w_eda_std#1253, min(w_eda#4)#1254 AS w_eda_min#1255, max(w_eda#4)#1256 AS w_eda_max#1257, (max(w_eda#4)#1256 - min(w_eda#4)#1254) AS w_eda_range#1260, avg(w_bvp#2)#1261 AS w_bvp_mean#1262, stddev(cast(w_bvp#2 as double))#1311 AS w_bvp_std#1263, avg(w_bvp_std#3)#1264 AS w_bvp_hf_std#1265, SQRT(avg(POWER(cast(w_bvp#2 as double), 2.0))#1266) AS w_bvp_rms#1267, (max(w_bvp#2)#1268 - min(w_bvp#2)#1269) AS w_bvp_range#1270, avg(w_temp#5)#1271 AS w_temp_mean#1272, stddev(cast(w_temp#5 as double))#1320 AS w_temp_std#1273, (max(w_temp#5)#1274 - min(w_temp#5)#1275) AS w_temp_range#1276, avg(w_acc_mag#140)#1277 AS w_acc_mag_mean#1278, stddev(w_acc_mag#140)#1329 AS w_acc_mag_std#1279, max(w_acc_mag#140)#1280 AS w_acc_mag_max#1281, avg(c_eda#11)#1282 AS c_eda_mean#1283, stddev(cast(c_eda#11 as double))#1338 AS c_eda_std#1284, avg(c_ecg_std#10)#1285 AS c_ecg_activity#1286, stddev(cast(c_resp#13 as double))#1347 AS c_resp_std#1287, avg(c_emg#12)#1288 AS c_emg_mean#1289, avg(c_temp#14)#1290 AS c_temp_mean#1291, stddev(c_acc_mag#163)#1356 AS c_acc_mag_std#1292]
+
+(19) Filter
+Input [33]: [subject_id#18, window_id#1150, window_start_sec#1181, age#56, bmi#59, gender#60, sample_count#1245L, is_stress#1247, stress_ratio#1249, label#1250, w_eda_mean#1252, w_eda_std#1253, w_eda_min#1255, w_eda_max#1257, w_eda_range#1260, w_bvp_mean#1262, w_bvp_std#1263, w_bvp_hf_std#1265, w_bvp_rms#1267, w_bvp_range#1270, w_temp_mean#1272, w_temp_std#1273, w_temp_range#1276, w_acc_mag_mean#1278, w_acc_mag_std#1279, w_acc_mag_max#1281, c_eda_mean#1283, c_eda_std#1284, c_ecg_activity#1286, c_resp_std#1287, c_emg_mean#1289, c_temp_mean#1291, c_acc_mag_std#1292]
+Condition : (sample_count#1245L >= 960)
+
+(20) Project
+Output [33]: [subject_id#18, window_id#1150, window_start_sec#1181, coalesce(age#56, 0) AS age#1561, coalesce(nanvl(bmi#59, null), 0.0) AS bmi#1562, gender#60, sample_count#1245L, coalesce(is_stress#1247, 0) AS is_stress#1564, coalesce(nanvl(stress_ratio#1249, null), 0.0) AS stress_ratio#1565, coalesce(label#1250, 0) AS label#1566, coalesce(nanvl(w_eda_mean#1252, null), 0.0) AS w_eda_mean#1567, coalesce(nanvl(w_eda_std#1253, null), 0.0) AS w_eda_std#1568, coalesce(nanvl(w_eda_min#1255, null), 0.0) AS w_eda_min#1569, coalesce(nanvl(w_eda_max#1257, null), 0.0) AS w_eda_max#1570, coalesce(nanvl(w_eda_range#1260, null), 0.0) AS w_eda_range#1571, coalesce(nanvl(w_bvp_mean#1262, null), 0.0) AS w_bvp_mean#1572, coalesce(nanvl(w_bvp_std#1263, null), 0.0) AS w_bvp_std#1573, coalesce(nanvl(w_bvp_hf_std#1265, null), 0.0) AS w_bvp_hf_std#1574, coalesce(nanvl(w_bvp_rms#1267, null), 0.0) AS w_bvp_rms#1575, coalesce(nanvl(w_bvp_range#1270, null), 0.0) AS w_bvp_range#1576, coalesce(nanvl(w_temp_mean#1272, null), 0.0) AS w_temp_mean#1577, coalesce(nanvl(w_temp_std#1273, null), 0.0) AS w_temp_std#1578, coalesce(nanvl(w_temp_range#1276, null), 0.0) AS w_temp_range#1579, coalesce(nanvl(w_acc_mag_mean#1278, null), 0.0) AS w_acc_mag_mean#1580, coalesce(nanvl(w_acc_mag_std#1279, null), 0.0) AS w_acc_mag_std#1581, coalesce(nanvl(w_acc_mag_max#1281, null), 0.0) AS w_acc_mag_max#1582, coalesce(nanvl(c_eda_mean#1283, null), 0.0) AS c_eda_mean#1583, coalesce(nanvl(c_eda_std#1284, null), 0.0) AS c_eda_std#1584, coalesce(nanvl(c_ecg_activity#1286, null), 0.0) AS c_ecg_activity#1585, coalesce(nanvl(c_resp_std#1287, null), 0.0) AS c_resp_std#1586, coalesce(nanvl(c_emg_mean#1289, null), 0.0) AS c_emg_mean#1587, coalesce(nanvl(c_temp_mean#1291, null), 0.0) AS c_temp_mean#1588, coalesce(nanvl(c_acc_mag_std#1292, null), 0.0) AS c_acc_mag_std#1589]
+Input [33]: [subject_id#18, window_id#1150, window_start_sec#1181, age#56, bmi#59, gender#60, sample_count#1245L, is_stress#1247, stress_ratio#1249, label#1250, w_eda_mean#1252, w_eda_std#1253, w_eda_min#1255, w_eda_max#1257, w_eda_range#1260, w_bvp_mean#1262, w_bvp_std#1263, w_bvp_hf_std#1265, w_bvp_rms#1267, w_bvp_range#1270, w_temp_mean#1272, w_temp_std#1273, w_temp_range#1276, w_acc_mag_mean#1278, w_acc_mag_std#1279, w_acc_mag_max#1281, c_eda_mean#1283, c_eda_std#1284, c_ecg_activity#1286, c_resp_std#1287, c_emg_mean#1289, c_temp_mean#1291, c_acc_mag_std#1292]
+
+(21) Project
+Output [34]: [subject_id#18, window_id#1150, window_start_sec#1181, age#1561, bmi#1562, gender#60, sample_count#1245L, is_stress#1564, stress_ratio#1565, label#1566, w_eda_mean#1567, w_eda_std#1568, w_eda_min#1569, w_eda_max#1570, w_eda_range#1571, w_bvp_mean#1572, w_bvp_std#1573, w_bvp_hf_std#1574, w_bvp_rms#1575, w_bvp_range#1576, w_temp_mean#1577, w_temp_std#1578, w_temp_range#1579, w_acc_mag_mean#1580, w_acc_mag_std#1581, w_acc_mag_max#1582, c_eda_mean#1583, c_eda_std#1584, c_ecg_activity#1585, c_resp_std#1586, c_emg_mean#1587, c_temp_mean#1588, c_acc_mag_std#1589, CASE WHEN (label#1566 = 1) THEN Baseline WHEN (label#1566 = 2) THEN Stress WHEN (label#1566 = 3) THEN Amusement ELSE Meditation END AS state_name#1623]
+Input [33]: [subject_id#18, window_id#1150, window_start_sec#1181, age#1561, bmi#1562, gender#60, sample_count#1245L, is_stress#1564, stress_ratio#1565, label#1566, w_eda_mean#1567, w_eda_std#1568, w_eda_min#1569, w_eda_max#1570, w_eda_range#1571, w_bvp_mean#1572, w_bvp_std#1573, w_bvp_hf_std#1574, w_bvp_rms#1575, w_bvp_range#1576, w_temp_mean#1577, w_temp_std#1578, w_temp_range#1579, w_acc_mag_mean#1580, w_acc_mag_std#1581, w_acc_mag_max#1582, c_eda_mean#1583, c_eda_std#1584, c_ecg_activity#1585, c_resp_std#1586, c_emg_mean#1587, c_temp_mean#1588, c_acc_mag_std#1589]
+
+(22) AdaptiveSparkPlan
+Output [34]: [subject_id#18, window_id#1150, window_start_sec#1181, age#1561, bmi#1562, gender#60, sample_count#1245L, is_stress#1564, stress_ratio#1565, label#1566, w_eda_mean#1567, w_eda_std#1568, w_eda_min#1569, w_eda_max#1570, w_eda_range#1571, w_bvp_mean#1572, w_bvp_std#1573, w_bvp_hf_std#1574, w_bvp_rms#1575, w_bvp_range#1576, w_temp_mean#1577, w_temp_std#1578, w_temp_range#1579, w_acc_mag_mean#1580, w_acc_mag_std#1581, w_acc_mag_max#1582, c_eda_mean#1583, c_eda_std#1584, c_ecg_activity#1585, c_resp_std#1586, c_emg_mean#1587, c_temp_mean#1588, c_acc_mag_std#1589, state_name#1623]
+Arguments: isFinalPlan=false
+
+
+

@@ -1,0 +1,19 @@
+# Dữ liệu lớn không commit lên Git
+WESAD/
+data/
+output/_tmp_bench/
+*.zip
+*.pkl
+*.csv
+*.orc
+*.parquet
+!output/*.parquet
+
+# Python & IDE & Office temp files
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db
+~$*.docx
+~$*.pptx

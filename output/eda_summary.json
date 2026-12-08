@@ -1,0 +1,194 @@
+{
+  "silver_valid_rows": 1438655,
+  "gold_windows": 4494,
+  "window_sec": 60,
+  "stride_sec": 10,
+  "sliding_window_elapsed_sec": 15.46,
+  "total_etl_sec": 39.19,
+  "state_distribution": [
+    {
+      "state_name": "Meditation",
+      "rows": 377791,
+      "avg_w_eda": 1.397,
+      "avg_w_temp": 32.008,
+      "avg_w_bvp_std": 1.08,
+      "avg_w_acc_mag": 63.649
+    },
+    {
+      "state_name": "Amusement",
+      "rows": 178400,
+      "avg_w_eda": 1.3653,
+      "avg_w_temp": 32.588,
+      "avg_w_bvp_std": 1.546,
+      "avg_w_acc_mag": 63.37
+    },
+    {
+      "state_name": "Stress",
+      "rows": 318912,
+      "avg_w_eda": 3.4151,
+      "avg_w_temp": 32.64,
+      "avg_w_bvp_std": 3.136,
+      "avg_w_acc_mag": 63.805
+    },
+    {
+      "state_name": "Baseline",
+      "rows": 563552,
+      "avg_w_eda": 1.3294,
+      "avg_w_temp": 33.348,
+      "avg_w_bvp_std": 2.009,
+      "avg_w_acc_mag": 63.611
+    }
+  ],
+  "subjects": [
+    {
+      "subject_id": "S10",
+      "age": 28,
+      "bmi": 23.99,
+      "gender": "male",
+      "windows": 307,
+      "stress_pct": 23.45,
+      "avg_eda": 0.9725,
+      "avg_temp": 33.504
+    },
+    {
+      "subject_id": "S11",
+      "age": 26,
+      "bmi": 18.47,
+      "gender": "female",
+      "windows": 301,
+      "stress_pct": 22.59,
+      "avg_eda": 3.0411,
+      "avg_temp": 32.996
+    },
+    {
+      "subject_id": "S13",
+      "age": 28,
+      "bmi": 25.03,
+      "gender": "male",
+      "windows": 302,
+      "stress_pct": 21.85,
+      "avg_eda": 7.1714,
+      "avg_temp": 34.427
+    },
+    {
+      "subject_id": "S14",
+      "age": 27,
+      "bmi": 24.69,
+      "gender": "male",
+      "windows": 302,
+      "stress_pct": 22.19,
+      "avg_eda": 0.3089,
+      "avg_temp": 32.283
+    },
+    {
+      "subject_id": "S15",
+      "age": 28,
+      "bmi": 23.99,
+      "gender": "male",
+      "windows": 303,
+      "stress_pct": 22.77,
+      "avg_eda": 0.6069,
+      "avg_temp": 29.974
+    },
+    {
+      "subject_id": "S16",
+      "age": 24,
+      "bmi": 20.38,
+      "gender": "male",
+      "windows": 301,
+      "stress_pct": 22.59,
+      "avg_eda": 0.7372,
+      "avg_temp": 30.32
+    },
+    {
+      "subject_id": "S17",
+      "age": 29,
+      "bmi": 20.2,
+      "gender": "female",
+      "windows": 301,
+      "stress_pct": 23.92,
+      "avg_eda": 1.1364,
+      "avg_temp": 32.825
+    },
+    {
+      "subject_id": "S2",
+      "age": 27,
+      "bmi": 26.12,
+      "gender": "male",
+      "windows": 289,
+      "stress_pct": 21.11,
+      "avg_eda": 0.3835,
+      "avg_temp": 34.639
+    },
+    {
+      "subject_id": "S3",
+      "age": 27,
+      "bmi": 23.05,
+      "gender": "male",
+      "windows": 293,
+      "stress_pct": 21.84,
+      "avg_eda": 1.427,
+      "avg_temp": 31.979
+    },
+    {
+      "subject_id": "S4",
+      "age": 25,
+      "bmi": 29.39,
+      "gender": "male",
+      "windows": 297,
+      "stress_pct": 21.21,
+      "avg_eda": 0.62,
+      "avg_temp": 32.623
+    },
+    {
+      "subject_id": "S5",
+      "age": 35,
+      "bmi": 22.4,
+      "gender": "male",
+      "windows": 301,
+      "stress_pct": 21.26,
+      "avg_eda": 1.5316,
+      "avg_temp": 34.014
+    },
+    {
+      "subject_id": "S6",
+      "age": 27,
+      "bmi": 22.84,
+      "gender": "male",
+      "windows": 299,
+      "stress_pct": 21.74,
+      "avg_eda": 3.263,
+      "avg_temp": 32.707
+    },
+    {
+      "subject_id": "S7",
+      "age": 28,
+      "bmi": 21.86,
+      "gender": "male",
+      "windows": 298,
+      "stress_pct": 21.48,
+      "avg_eda": 5.034,
+      "avg_temp": 33.107
+    },
+    {
+      "subject_id": "S8",
+      "age": 27,
+      "bmi": 21.63,
+      "gender": "female",
+      "windows": 301,
+      "stress_pct": 22.26,
+      "avg_eda": 0.4073,
+      "avg_temp": 33.065
+    },
+    {
+      "subject_id": "S9",
+      "age": 26,
+      "bmi": 22.89,
+      "gender": "male",
+      "windows": 299,
+      "stress_pct": 21.4,
+      "avg_eda": 0.5,
+      "avg_temp": 32.763
+    }
+  ]
+}

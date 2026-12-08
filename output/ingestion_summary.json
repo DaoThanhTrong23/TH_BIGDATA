@@ -1,0 +1,106 @@
+{
+  "target_hz": 32,
+  "num_subjects": 15,
+  "multimodal_total_rows": 2779776,
+  "multimodal_total_csv_mb": 338.18,
+  "raw_700hz_export": {
+    "subject_id": "S2",
+    "rows": 4255300,
+    "size_mb": 374.23,
+    "file": "S2_chest_700hz.csv",
+    "elapsed_sec": 34.48
+  },
+  "total_extract_sec": 5097.32,
+  "subjects": [
+    {
+      "subject_id": "S2",
+      "rows": 194528,
+      "size_mb": 23.55,
+      "elapsed_sec": 398.15
+    },
+    {
+      "subject_id": "S3",
+      "rows": 207776,
+      "size_mb": 25.16,
+      "elapsed_sec": 379.69
+    },
+    {
+      "subject_id": "S4",
+      "rows": 205536,
+      "size_mb": 25.2,
+      "elapsed_sec": 375.11
+    },
+    {
+      "subject_id": "S5",
+      "rows": 200256,
+      "size_mb": 24.26,
+      "elapsed_sec": 363.64
+    },
+    {
+      "subject_id": "S6",
+      "rows": 226272,
+      "size_mb": 27.34,
+      "elapsed_sec": 412.34
+    },
+    {
+      "subject_id": "S7",
+      "rows": 167616,
+      "size_mb": 20.49,
+      "elapsed_sec": 304.63
+    },
+    {
+      "subject_id": "S8",
+      "rows": 174912,
+      "size_mb": 21.18,
+      "elapsed_sec": 328.32
+    },
+    {
+      "subject_id": "S9",
+      "rows": 167136,
+      "size_mb": 20.17,
+      "elapsed_sec": 305.03
+    },
+    {
+      "subject_id": "S10",
+      "rows": 175872,
+      "size_mb": 21.31,
+      "elapsed_sec": 314.23
+    },
+    {
+      "subject_id": "S11",
+      "rows": 167456,
+      "size_mb": 20.53,
+      "elapsed_sec": 307.62
+    },
+    {
+      "subject_id": "S13",
+      "rows": 177184,
+      "size_mb": 21.68,
+      "elapsed_sec": 319.6
+    },
+    {
+      "subject_id": "S14",
+      "rows": 177536,
+      "size_mb": 21.79,
+      "elapsed_sec": 319.41
+    },
+    {
+      "subject_id": "S15",
+      "rows": 168064,
+      "size_mb": 20.36,
+      "elapsed_sec": 295.99
+    },
+    {
+      "subject_id": "S16",
+      "rows": 180192,
+      "size_mb": 21.91,
+      "elapsed_sec": 322.48
+    },
+    {
+      "subject_id": "S17",
+      "rows": 189440,
+      "size_mb": 23.25,
+      "elapsed_sec": 350.71
+    }
+  ]
+}

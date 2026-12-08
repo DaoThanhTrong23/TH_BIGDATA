@@ -1,0 +1,86 @@
+{
+  "cluster_spec": {
+    "hdfs_nodes": "1 NameNode + 2 DataNodes (replication=2, block=64MB)",
+    "spark_nodes": "1 Master + 2 Workers (4 Cores, 4 GB RAM total)",
+    "dataset": "WESAD 15 Subjects @ 32 Hz (2,779,776 rows -> Sliding Window 60s/10s)"
+  },
+  "strong_scaling": [
+    {
+      "engine": "Pandas (Single-Core Sequential)",
+      "cores": 1,
+      "elapsed_sec": 10.348,
+      "valid_rows": 1438655,
+      "windows": 4494,
+      "speedup_vs_pandas": 1.0,
+      "spark_speedup": null,
+      "parallel_efficiency_pct": null
+    },
+    {
+      "engine": "Apache Spark (1 Core)",
+      "cores": 1,
+      "elapsed_sec": 4.542,
+      "windows": 4494,
+      "speedup_vs_pandas": 2.28,
+      "spark_speedup": 1.0,
+      "parallel_efficiency_pct": 100.0
+    },
+    {
+      "engine": "Apache Spark (2 Cores)",
+      "cores": 2,
+      "elapsed_sec": 5.61,
+      "windows": 4494,
+      "speedup_vs_pandas": 1.84,
+      "spark_speedup": 0.81,
+      "parallel_efficiency_pct": 40.5
+    },
+    {
+      "engine": "Apache Spark (4 Cores)",
+      "cores": 4,
+      "elapsed_sec": 6.214,
+      "windows": 4494,
+      "speedup_vs_pandas": 1.67,
+      "spark_speedup": 0.73,
+      "parallel_efficiency_pct": 18.2
+    }
+  ],
+  "partition_pruning": {
+    "unpartitioned_sec": 3.782,
+    "partitioned_sec": 1.178,
+    "speedup_x": 3.21,
+    "subjects_scanned_unpartitioned": 15,
+    "subjects_scanned_partitioned": 1
+  },
+  "caching": {
+    "no_cache_4queries_sec": 3.966,
+    "cached_first_pass_sec": 4.478,
+    "cached_warm_4queries_sec": 1.011,
+    "warm_speedup_x": 3.92
+  },
+  "join_optimization": {
+    "sort_merge_shuffle_sec": 1.779,
+    "broadcast_hash_sec": 0.925,
+    "speedup_x": 1.92
+  },
+  "shuffle_partitions_tuning": [
+    {
+      "shuffle_partitions": 4,
+      "elapsed_sec": 1.611,
+      "windows": 4494
+    },
+    {
+      "shuffle_partitions": 8,
+      "elapsed_sec": 0.981,
+      "windows": 4494
+    },
+    {
+      "shuffle_partitions": 16,
+      "elapsed_sec": 0.783,
+      "windows": 4494
+    },
+    {
+      "shuffle_partitions": 32,
+      "elapsed_sec": 0.854,
+      "windows": 4494
+    }
+  ]
+}

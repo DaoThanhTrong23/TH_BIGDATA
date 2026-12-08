@@ -1,0 +1,83 @@
+{
+  "split_strategy": "Subject-Aware Split (Train: 12 subjects | Unseen Test: S15, S16, S17)",
+  "downstream_fidelity_comparison": [
+    {
+      "source": "Raw CSV Uncompressed (Float64)",
+      "train_windows": 3589,
+      "test_windows": 905,
+      "accuracy": 0.8431,
+      "f1_score": 0.822,
+      "roc_auc": 0.9324,
+      "elapsed_sec": 22.87
+    },
+    {
+      "source": "Compressed Parquet+Zstd (Int8/Float32)",
+      "train_windows": 3589,
+      "test_windows": 905,
+      "accuracy": 0.8464,
+      "f1_score": 0.8266,
+      "roc_auc": 0.9226,
+      "elapsed_sec": 4.2
+    }
+  ],
+  "fidelity_delta": {
+    "delta_accuracy": 0.0033,
+    "delta_f1": 0.0046,
+    "delta_roc_auc": 0.0098,
+    "conclusion": "Compressed Parquet+Zstd (Int8/Float32) preserves downstream Stress ML performance while cutting storage by >76%."
+  },
+  "feature_importance": [
+    {
+      "feature": "w_acc_mag_std",
+      "importance": 0.1905
+    },
+    {
+      "feature": "w_temp_mean",
+      "importance": 0.1799
+    },
+    {
+      "feature": "w_eda_range",
+      "importance": 0.1264
+    },
+    {
+      "feature": "w_eda_mean",
+      "importance": 0.1262
+    },
+    {
+      "feature": "w_eda_std",
+      "importance": 0.0889
+    },
+    {
+      "feature": "w_bvp_hf_std",
+      "importance": 0.0809
+    },
+    {
+      "feature": "w_bvp_std",
+      "importance": 0.0474
+    },
+    {
+      "feature": "w_acc_mag_mean",
+      "importance": 0.0463
+    },
+    {
+      "feature": "w_bvp_rms",
+      "importance": 0.0395
+    },
+    {
+      "feature": "w_temp_std",
+      "importance": 0.0364
+    },
+    {
+      "feature": "w_temp_range",
+      "importance": 0.0338
+    },
+    {
+      "feature": "w_bvp_mean",
+      "importance": 0.0037
+    }
+  ],
+  "kmeans_clustering": {
+    "k": 3,
+    "silhouette_score": 0.5235
+  }
+}
